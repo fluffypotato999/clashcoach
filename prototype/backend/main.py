@@ -10,16 +10,27 @@ import asyncio
 from typing import AsyncGenerator, Optional
 from datetime import datetime, UTC
 
+import uuid
 import anthropic
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from dotenv import load_dotenv
+from database import (
+    init_db, upsert_user, save_battle, save_coaching_report,
+    get_recent_battles, save_message, get_session_history,
+    save_consent, erase_player_data, export_player_data,
+)
 
 load_dotenv()
 
 app = FastAPI(title="ClashCoach AI API", version="0.1.0")
+
+@app.on_event("startup")
+async def startup():
+    await init_db()
+    await upsert_user("#ZK2026", "ZeroKing_CR", 7842)  # seed demo user
 
 app.add_middleware(
     CORSMiddleware,
@@ -163,11 +174,18 @@ async def analyze_battle(battle: BattleData):
     # Extract tool use result
     for block in response.content:
         if block.type == "tool_use":
+            battle_id = f"{battle.player_tag}-{int(datetime.now(UTC).timestamp())}"
+            report_id = str(uuid.uuid4())
+            tokens = response.usage.input_tokens + response.usage.output_tokens
+
+            await save_battle(battle_id, battle.model_dump())
+            await save_coaching_report(report_id, battle_id, battle.player_tag, block.input, response.model, tokens)
+
             return {
                 "status": "success",
-                "battle_id": f"{battle.player_tag}-{int(datetime.now(UTC).timestamp())}",
+                "battle_id": battle_id,
                 "report": block.input,
-                "tokens_used": response.usage.input_tokens + response.usage.output_tokens,
+                "tokens_used": tokens,
                 "model": response.model
             }
 
@@ -188,7 +206,11 @@ async def coaching_chat(req: CoachingMessage):
     messages = req.conversation_history or []
     messages.append({"role": "user", "content": req.message})
 
+    # Save user message to SQLite
+    await save_message(req.player_tag, "user", req.message)
+
     async def stream_response() -> AsyncGenerator[str, None]:
+        full_response = ""
         with client.messages.stream(
             model="claude-sonnet-4-6",
             max_tokens=800,
@@ -196,15 +218,19 @@ async def coaching_chat(req: CoachingMessage):
             messages=messages,
         ) as stream:
             for text in stream.text_stream:
-                # SSE format
+                full_response += text
                 data = json.dumps({"type": "text", "content": text})
                 yield f"data: {data}\n\n"
 
-            # Send final message with usage
             final = stream.get_final_message()
+            tokens = final.usage.input_tokens + final.usage.output_tokens
+
+            # Persist assistant reply
+            await save_message(req.player_tag, "assistant", full_response, tokens, final.model)
+
             done_data = json.dumps({
                 "type": "done",
-                "tokens": final.usage.input_tokens + final.usage.output_tokens,
+                "tokens": tokens,
                 "model": final.model
             })
             yield f"data: {done_data}\n\n"
@@ -302,32 +328,42 @@ async def analyze_deck(deck: list[str], player_trophies: int = 7000, playstyle: 
 
 @app.get("/gdpr/export/{player_tag}")
 async def gdpr_export(player_tag: str):
-    """GDPR data export endpoint (prototype — returns mock structure)."""
-    return {
-        "player_tag": player_tag,
-        "export_requested_at": datetime.now(UTC).isoformat(),
-        "data_categories": [
-            "account_info", "battle_history", "coaching_sessions",
-            "deck_history", "consent_records", "ai_interactions"
-        ],
-        "status": "processing",
-        "delivery_method": "email",
-        "estimated_delivery": "within 24 hours",
-        "retention_period": "30 days download window"
-    }
+    """GDPR Art. 20 — full data export from SQLite."""
+    data = await export_player_data(player_tag)
+    return data
 
 
 @app.delete("/gdpr/erase/{player_tag}")
 async def gdpr_erase(player_tag: str):
-    """GDPR right-to-erasure endpoint (prototype)."""
+    """GDPR Art. 17 — cascade delete all personal data from SQLite."""
+    await erase_player_data(player_tag)
     return {
         "player_tag": player_tag,
-        "erasure_requested_at": datetime.now(UTC).isoformat(),
-        "status": "scheduled",
-        "execution_sla": "30 days",
-        "confirmation_reference": f"ERASE-{player_tag}-{int(datetime.now(UTC).timestamp())}",
-        "note": "Account will be deactivated immediately; full data deletion within 30 days per GDPR Art. 17"
+        "erased_at": datetime.now(UTC).isoformat(),
+        "status": "complete",
+        "note": "All personal data deleted from local SQLite (battles, coaching, sessions, consent, account)."
     }
+
+
+@app.post("/gdpr/consent/{player_tag}")
+async def gdpr_consent(player_tag: str, analytics: bool = False, ai_coaching: bool = True, marketing: bool = False):
+    """Record GDPR consent."""
+    await save_consent(player_tag, analytics, ai_coaching, marketing)
+    return {"status": "saved", "player_tag": player_tag}
+
+
+@app.get("/battles/{player_tag}")
+async def list_battles(player_tag: str, limit: int = 20):
+    """Fetch recent battles for a player from SQLite."""
+    battles = await get_recent_battles(player_tag, limit)
+    return {"player_tag": player_tag, "battles": battles, "count": len(battles)}
+
+
+@app.get("/coach/history/{player_tag}")
+async def coaching_history(player_tag: str, limit: int = 20):
+    """Fetch coaching session history from SQLite."""
+    history = await get_session_history(player_tag, limit)
+    return {"player_tag": player_tag, "messages": history, "count": len(history)}
 
 
 if __name__ == "__main__":
