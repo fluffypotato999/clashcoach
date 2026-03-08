@@ -309,6 +309,63 @@
     .toast.show { display: block; animation: slidein .2s ease; }
     @keyframes slidein { from{opacity:0;transform:translateY(8px)} to{opacity:1;transform:none} }
 
+    /* ── Tag modal ── */
+    .modal-overlay {
+      position: fixed; inset: 0; background: rgba(0,0,0,.7);
+      display: flex; align-items: center; justify-content: center; z-index: 1000;
+    }
+    .modal-overlay.hidden { display: none; }
+    .modal {
+      background: var(--bg2); border: 1px solid var(--border); border-radius: 16px;
+      padding: 28px 32px; width: 380px; max-width: 90vw;
+    }
+    .modal h3 { font-size: 16px; font-weight: 700; margin-bottom: 6px; }
+    .modal p  { font-size: 12px; color: var(--text3); margin-bottom: 20px; line-height: 1.5; }
+    .modal input {
+      width: 100%; background: var(--bg3); border: 1px solid var(--border);
+      border-radius: 10px; padding: 11px 14px; color: var(--text);
+      font-size: 15px; font-family: inherit; outline: none;
+      letter-spacing: 1px; text-transform: uppercase;
+      transition: border-color .15s;
+    }
+    .modal input:focus { border-color: var(--gold); }
+    .modal input::placeholder { color: var(--text3); text-transform: none; letter-spacing: 0; }
+    .modal-hint { font-size: 11px; color: var(--text3); margin-top: 8px; }
+    .modal-hint a { color: var(--gold); text-decoration: none; }
+    .modal-btns { display: flex; gap: 10px; margin-top: 20px; }
+    .modal-btn-primary {
+      flex: 1; padding: 11px; background: var(--gold); color: #000;
+      border: none; border-radius: 10px; font-size: 14px; font-weight: 700;
+      cursor: pointer; transition: opacity .15s;
+    }
+    .modal-btn-primary:hover { opacity: .88; }
+    .modal-btn-secondary {
+      padding: 11px 18px; background: transparent; color: var(--text3);
+      border: 1px solid var(--border); border-radius: 10px; font-size: 14px;
+      cursor: pointer; transition: color .15s;
+    }
+    .modal-btn-secondary:hover { color: var(--text); }
+
+    /* ── Profile edit button ── */
+    .profile { cursor: default; }
+    .profile-edit {
+      display: inline-block; margin-top: 6px; font-size: 10px;
+      color: var(--gold); cursor: pointer; opacity: .8;
+    }
+    .profile-edit:hover { opacity: 1; }
+
+    /* ── Analytics panel on dashboard ── */
+    .analytics-card {
+      background: var(--bg2); border: 1px solid var(--border); border-radius: 12px; padding: 16px;
+    }
+    .analytics-grid {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 12px;
+    }
+    .analytic-item { background: var(--bg3); border-radius: 8px; padding: 10px 12px; }
+    .analytic-label { font-size: 9px; color: var(--text3); letter-spacing: 1px; margin-bottom: 4px; }
+    .analytic-value { font-size: 18px; font-weight: 800; }
+    .analytic-sub   { font-size: 10px; color: var(--text3); margin-top: 2px; }
+
     .view-header {
       padding: 16px 24px; border-bottom: 1px solid var(--border);
       background: var(--bg2); flex-shrink: 0; display: flex; align-items: center; justify-content: space-between;
@@ -338,10 +395,11 @@
   <!-- Sidebar -->
   <aside class="sidebar">
     <div class="profile">
-      <div class="avatar">ZK</div>
-      <div class="profile-name">ZeroKing_CR</div>
-      <div class="profile-sub">7,842 🏆</div>
-      <div class="profile-rank">Path of Legends</div>
+      <div class="avatar" id="sidebar-avatar">?</div>
+      <div class="profile-name" id="sidebar-name">No player set</div>
+      <div class="profile-sub" id="sidebar-tag" style="color:var(--text3);font-size:11px">Enter your tag →</div>
+      <div class="profile-rank" id="sidebar-rank"></div>
+      <span class="profile-edit" onclick="openTagModal()">✏ Change player tag</span>
     </div>
 
     <nav>
@@ -376,6 +434,18 @@
     <!-- ══ DASHBOARD ══ -->
     <div id="view-dashboard" class="view active">
       <div class="dash-scroll">
+
+        <!-- Player analytics (populated after tag is set) -->
+        <div id="analytics-panel" class="analytics-card" style="display:none"></div>
+
+        <!-- Prompt to set tag if not set -->
+        <div id="no-tag-prompt" style="display:none;background:var(--bg2);border:1px solid var(--gold);border-radius:12px;padding:20px;text-align:center">
+          <div style="font-size:22px;margin-bottom:8px">🏆</div>
+          <div style="font-weight:700;margin-bottom:6px">Connect your Clash Royale account</div>
+          <div style="font-size:13px;color:var(--text3);margin-bottom:16px">Enter your player tag to load your battles and get personalised coaching</div>
+          <button onclick="openTagModal()" style="background:var(--gold);color:#000;border:none;border-radius:10px;padding:10px 24px;font-size:14px;font-weight:700;cursor:pointer">Enter Player Tag →</button>
+        </div>
+
         <div class="meta-card">
           <div class="meta-info">
             <div class="meta-label">META PULSE · SEASON 62</div>
@@ -694,10 +764,168 @@
   </main>
 </div>
 
+<!-- Player tag modal -->
+<div class="modal-overlay hidden" id="tag-modal" onclick="handleModalClick(event)">
+  <div class="modal">
+    <h3>Set your player tag</h3>
+    <p>Enter your Clash Royale player tag to load your battle history and get personalised AI coaching.</p>
+    <input id="tag-input" type="text" placeholder="#YOURCR8TAG" maxlength="12"
+      onkeydown="if(event.key==='Enter') saveTag()"
+      oninput="this.value = this.value.toUpperCase().replace(/[^#A-Z0-9]/g,'')"/>
+    <div class="modal-hint">
+      Find your tag in-game: tap your profile → copy tag.<br>
+      Format: <strong style="color:var(--gold)">#ABC123</strong>
+      &nbsp;·&nbsp; <a href="https://royaleapi.com" target="_blank">Look up any player →</a>
+    </div>
+    <div class="modal-btns">
+      <button class="modal-btn-secondary" onclick="closeTagModal()">Cancel</button>
+      <button class="modal-btn-primary" onclick="saveTag()">Save &amp; Load</button>
+    </div>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
 
 <script>
 const API = 'http://localhost:8000';
+
+// ── Player tag state (persisted in localStorage) ──────────────────────────────
+let playerTag = localStorage.getItem('cr_player_tag') || '';
+let playerTrophies = parseInt(localStorage.getItem('cr_trophies') || '0');
+
+function getTag() { return playerTag || '#DEMO'; }
+
+function openTagModal() {
+  document.getElementById('tag-input').value = playerTag;
+  document.getElementById('tag-modal').classList.remove('hidden');
+  setTimeout(() => document.getElementById('tag-input').focus(), 50);
+}
+
+function closeTagModal() {
+  document.getElementById('tag-modal').classList.add('hidden');
+}
+
+function handleModalClick(e) {
+  if (e.target === document.getElementById('tag-modal')) closeTagModal();
+}
+
+async function saveTag() {
+  const raw = document.getElementById('tag-input').value.trim().toUpperCase();
+  if (!raw) { toast('Please enter a player tag'); return; }
+  const tag = raw.startsWith('#') ? raw : '#' + raw;
+
+  closeTagModal();
+  toast('Loading player data...');
+
+  // Upsert user on backend
+  try {
+    await fetch(`${API}/gdpr/consent/${encodeURIComponent(tag)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' }
+    });
+  } catch { /* backend may not need this for demo */ }
+
+  playerTag = tag;
+  localStorage.setItem('cr_player_tag', tag);
+  updateSidebar({ tag, name: tag, trophies: 0 });
+  await loadAnalytics();
+  toast(`✅ Loaded ${tag}`);
+}
+
+function updateSidebar({ tag, name, trophies }) {
+  const initials = tag.replace('#','').slice(0,2);
+  document.getElementById('sidebar-avatar').textContent = initials;
+  document.getElementById('sidebar-name').textContent = name === tag ? tag : name;
+  document.getElementById('sidebar-tag').textContent = trophies ? `${trophies.toLocaleString()} 🏆` : tag;
+  document.getElementById('sidebar-tag').style.color = trophies ? 'var(--gold)' : 'var(--text3)';
+  document.getElementById('sidebar-rank').textContent = trophies > 7000 ? 'Path of Legends' : trophies > 5000 ? 'Master' : '';
+}
+
+async function loadAnalytics() {
+  if (!playerTag) return;
+  try {
+    const r = await fetch(`${API}/analytics/${encodeURIComponent(playerTag)}`);
+    if (!r.ok) return;
+    const data = await r.json();
+    const s = data.player_state;
+    if (!s) return;
+
+    playerTrophies = s.trophies || 0;
+    localStorage.setItem('cr_trophies', playerTrophies);
+    updateSidebar({ tag: playerTag, name: playerTag, trophies: playerTrophies });
+    renderAnalyticsDashboard(s);
+  } catch (e) {
+    console.warn('Analytics load failed:', e);
+  }
+}
+
+function renderAnalyticsDashboard(s) {
+  const panel = document.getElementById('analytics-panel');
+  if (!panel) return;
+
+  const dirIcon = { improving: '↑', plateau: '→', declining: '↓' }[s.trend_direction] || '→';
+  const dirColor = { improving: 'var(--green)', plateau: 'var(--gold)', declining: 'var(--red)' }[s.trend_direction];
+
+  const wr10 = s.win_rate_last_10 != null ? (s.win_rate_last_10 * 100).toFixed(0) + '%' : '—';
+  const wr20 = s.win_rate_last_20 != null ? (s.win_rate_last_20 * 100).toFixed(0) + '%' : '—';
+  const wr50 = s.win_rate_last_50 != null ? (s.win_rate_last_50 * 100).toFixed(0) + '%' : '—';
+
+  const tiltLine = s.tilt_impact != null && s.tilt_confidence !== 'low'
+    ? `<div class="analytic-item">
+        <div class="analytic-label">TILT IMPACT</div>
+        <div class="analytic-value" style="color:${s.tilt_impact < -0.05 ? 'var(--red)' : 'var(--text3)'}">
+          ${s.tilt_impact >= 0 ? '+' : ''}${(s.tilt_impact * 100).toFixed(0)}%
+        </div>
+        <div class="analytic-sub">after loss streak</div>
+       </div>`
+    : `<div class="analytic-item">
+        <div class="analytic-label">CONSISTENCY</div>
+        <div class="analytic-value" style="color:var(--text2)">${s.result_volatility}</div>
+        <div class="analytic-sub">result pattern</div>
+       </div>`;
+
+  const worstMatchup = s.worst_matchups?.[0];
+  const matchupLine = worstMatchup
+    ? `<div class="analytic-item">
+        <div class="analytic-label">HARDEST MATCHUP</div>
+        <div class="analytic-value" style="color:var(--red);font-size:14px">${worstMatchup.archetype}</div>
+        <div class="analytic-sub">${(worstMatchup.win_rate*100).toFixed(0)}% WR · ${worstMatchup.games}g · ${worstMatchup.confidence} conf</div>
+       </div>`
+    : '';
+
+  panel.innerHTML = `
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
+      <span style="font-size:10px;color:var(--text3);letter-spacing:1.2px">PLAYER ANALYTICS · ${s.battles_analyzed} battles</span>
+      <button onclick="loadAnalytics()" style="font-size:10px;color:var(--gold);background:none;border:none;cursor:pointer;padding:2px 8px;border:1px solid rgba(245,166,35,.3);border-radius:6px">↻ Refresh</button>
+    </div>
+    <div class="analytics-grid">
+      <div class="analytic-item">
+        <div class="analytic-label">TREND</div>
+        <div class="analytic-value" style="color:${dirColor}">${dirIcon} ${s.trend_direction}</div>
+        <div class="analytic-sub">${s.trend_confidence} confidence</div>
+      </div>
+      <div class="analytic-item">
+        <div class="analytic-label">WIN RATE L10</div>
+        <div class="analytic-value" style="color:var(--green)">${wr10}</div>
+        <div class="analytic-sub">L20: ${wr20} · L50: ${wr50}</div>
+      </div>
+      <div class="analytic-item">
+        <div class="analytic-label">DECK STABILITY</div>
+        <div class="analytic-value" style="color:var(--text2)">${(s.deck_stability_score * 100).toFixed(0)}%</div>
+        <div class="analytic-sub">${s.unique_decks_last_20} decks in last 20</div>
+      </div>
+      ${tiltLine}
+      ${matchupLine}
+      <div class="analytic-item">
+        <div class="analytic-label">TROPHY DELTA</div>
+        <div class="analytic-value" style="color:${s.trophy_delta_7d >= 0 ? 'var(--green)':'var(--red)'}">
+          ${s.trophy_delta_7d >= 0 ? '+' : ''}${s.trophy_delta_7d}
+        </div>
+        <div class="analytic-sub">overall tracked</div>
+      </div>
+    </div>`;
+  panel.style.display = 'block';
+}
 
 // ── Navigation ──────────────────────────────────────────────────────────────
 function showView(name) {
@@ -803,8 +1031,8 @@ async function sendMessage() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         message: text,
-        player_tag: '#ZK2026',
-        player_trophies: 7842,
+        player_tag: getTag(),
+        player_trophies: playerTrophies || 7000,
         current_deck: ['Hog Rider', 'Skeletons', 'Cannon', 'Fireball', 'Ice Golem', 'Musketeer', 'Arrows', 'Balloon'],
         conversation_history: conversationHistory.slice(-10)
       })
@@ -914,7 +1142,7 @@ async function analyzeBattle() {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        player_tag: '#ZK2026',
+        player_tag: getTag(),
         player_deck: playerDeck,
         opponent_deck: oppDeck,
         result: document.getElementById('battle-result').value,
@@ -1040,7 +1268,23 @@ async function analyzeTrends() {
 }
 
 // ── Init ──────────────────────────────────────────────────────────────────────
+async function init() {
+  if (playerTag) {
+    // Restore saved tag to sidebar
+    updateSidebar({ tag: playerTag, name: playerTag, trophies: playerTrophies });
+    // Load analytics silently in background
+    loadAnalytics();
+    document.getElementById('no-tag-prompt').style.display = 'none';
+  } else {
+    // No tag saved — show prompt on dashboard
+    document.getElementById('no-tag-prompt').style.display = 'block';
+    // Open modal automatically on first visit
+    openTagModal();
+  }
+}
+
 checkBackend();
+init();
 </script>
 </body>
 </html>

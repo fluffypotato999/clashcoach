@@ -1,4 +1,0 @@
-/Users/fluffy/code/clashcoach/prototype/backend/analytics.py:12:from dataclasses import asdict, dataclass
-/Users/fluffy/code/clashcoach/prototype/backend/analytics.py:17:@dataclass
-/Users/fluffy/code/clashcoach/prototype/backend/analytics.py:27:@dataclass
-/Users/fluffy/code/clashcoach/prototype/backend/analytics.py:37:@dataclass
