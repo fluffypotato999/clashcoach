@@ -343,7 +343,7 @@
   <rect x="1202" y="290" width="14" height="26" rx="2" fill="#4CAF50"/>
   <rect x="1222" y="286" width="14" height="30" rx="2" fill="#F5A623"/>
   <rect x="1242" y="292" width="14" height="24" rx="2" fill="#F5A623"/>
-  <rect x="1262" y("296" width="14" height="20" rx="2" fill="#2196F3"/>
+  <rect x="1262" y="296" width="14" height="20" rx="2" fill="#2196F3"/>
   <rect x="1282" y="308" width="14" height="8" rx="2" fill="#9C27B0"/>
   <text x="1182" y="318" fill="#666" font-size="6">1</text>
   <text x="1202" y="318" fill="#666" font-size="6">2</text>
