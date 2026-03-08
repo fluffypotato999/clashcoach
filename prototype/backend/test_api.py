@@ -7,6 +7,7 @@ Requires: ANTHROPIC_API_KEY in .env
 import asyncio
 import json
 import os
+
 import httpx
 from dotenv import load_dotenv
 
@@ -24,14 +25,32 @@ async def test_health():
 async def test_battle_analysis():
     battle = {
         "player_tag": "#ZK2026",
-        "player_deck": ["Hog Rider", "Skeletons", "Cannon", "Fireball", "Ice Golem", "Musketeer", "Arrows", "Balloon"],
-        "opponent_deck": ["Golem", "Night Witch", "Baby Dragon", "Tornado", "Lightning", "Mega Minion", "Lava Hound", "Balloon"],
+        "player_deck": [
+            "Hog Rider",
+            "Skeletons",
+            "Cannon",
+            "Fireball",
+            "Ice Golem",
+            "Musketeer",
+            "Arrows",
+            "Balloon",
+        ],
+        "opponent_deck": [
+            "Golem",
+            "Night Witch",
+            "Baby Dragon",
+            "Tornado",
+            "Lightning",
+            "Mega Minion",
+            "Lava Hound",
+            "Balloon",
+        ],
         "result": "defeat",
         "crowns_earned": 1,
         "crowns_lost": 2,
         "duration_seconds": 178,
         "trophy_change": -18,
-        "player_trophies": 7842
+        "player_trophies": 7842,
     }
 
     async with httpx.AsyncClient(timeout=30) as client:
@@ -47,7 +66,16 @@ async def test_coaching_chat():
         "message": "I keep losing to Lava Hound decks with my Hog 2.6. What am I doing wrong?",
         "player_tag": "#ZK2026",
         "player_trophies": 7842,
-        "current_deck": ["Hog Rider", "Skeletons", "Cannon", "Fireball", "Ice Golem", "Musketeer", "Arrows", "Balloon"]
+        "current_deck": [
+            "Hog Rider",
+            "Skeletons",
+            "Cannon",
+            "Fireball",
+            "Ice Golem",
+            "Musketeer",
+            "Arrows",
+            "Balloon",
+        ],
     }
 
     print("\n💬 Coaching Chat (streaming):")
@@ -63,13 +91,22 @@ async def test_coaching_chat():
 
 
 async def test_deck_analysis():
-    deck = ["Hog Rider", "Skeletons", "Cannon", "Fireball", "Ice Golem", "Musketeer", "Arrows", "Balloon"]
+    deck = [
+        "Hog Rider",
+        "Skeletons",
+        "Cannon",
+        "Fireball",
+        "Ice Golem",
+        "Musketeer",
+        "Arrows",
+        "Balloon",
+    ]
 
     async with httpx.AsyncClient(timeout=30) as client:
         r = await client.post(
             f"{BASE_URL}/decks/analyze",
             json=deck,
-            params={"player_trophies": 7842, "playstyle": "aggressive"}
+            params={"player_trophies": 7842, "playstyle": "aggressive"},
         )
         result = r.json()
         print("\n🃏 Deck Analysis:")
@@ -86,7 +123,7 @@ async def test_meta_trends():
             {"name": "3 Musketeers", "win_rate": 52.1, "usage": 7.2, "trend": -0.8},
         ],
         "season": 62,
-        "trophy_range": "7000+"
+        "trophy_range": "7000+",
     }
 
     async with httpx.AsyncClient(timeout=60) as client:

@@ -1,0 +1,31 @@
+repos:
+  # ── Fast linter + formatter (PEP 8, isort, pyflakes, Google style subset) ──
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.9.10
+    hooks:
+      - id: ruff
+        args: [--fix]
+      - id: ruff-format
+
+  # ── Security static analysis (OWASP top issues, hardcoded secrets) ──────────
+  - repo: https://github.com/PyCQA/bandit
+    rev: 1.8.3
+    hooks:
+      - id: bandit
+        args: [-c, pyproject.toml]
+        files: ^prototype/backend/
+
+  # ── General hygiene ──────────────────────────────────────────────────────────
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-json
+      - id: check-merge-conflict
+      - id: check-added-large-files
+        args: [--maxkb=500]
+      - id: detect-private-key            # blocks accidental key commits
+      - id: no-commit-to-branch
+        args: [--branch, main]            # enforce branching — no direct main commits

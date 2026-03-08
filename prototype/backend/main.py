@@ -4,33 +4,49 @@ FastAPI + Claude API (claude-sonnet-4-6)
 Run: uvicorn main:app --reload --port 8000
 """
 
-import os
 import json
-import asyncio
-from typing import AsyncGenerator, Optional
-from datetime import datetime, UTC
-
+import os
 import uuid
+from collections.abc import AsyncGenerator
+from dataclasses import asdict
+from datetime import UTC, datetime
+
 import anthropic
-from fastapi import FastAPI, HTTPException
+from dotenv import load_dotenv
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
-from dotenv import load_dotenv
+
+from analytics import compute_player_state
+from coaching_orchestrator import answer_coaching_question, generate_weekly_plan
 from database import (
-    init_db, upsert_user, save_battle, save_coaching_report,
-    get_recent_battles, save_message, get_session_history,
-    save_consent, erase_player_data, export_player_data,
+    erase_player_data,
+    export_player_data,
+    get_recent_battles,
+    get_session_history,
+    get_user,
+    init_db,
+    save_battle,
+    save_coaching_report,
+    save_consent,
+    save_message,
+    save_player_analytics,
+    upsert_user,
 )
 
 load_dotenv()
 
+REASONING_PREVIEW_MAX = 200  # chars of extended thinking to surface in API response
+
 app = FastAPI(title="ClashCoach AI API", version="0.1.0")
+
 
 @app.on_event("startup")
 async def startup():
     await init_db()
     await upsert_user("#ZK2026", "ZeroKing_CR", 7842)  # seed demo user
+
 
 app.add_middleware(
     CORSMiddleware,
@@ -90,6 +106,7 @@ Base your analysis on the win rate data provided. Be specific about causation.""
 
 # ─── Models ────────────────────────────────────────────────────────────────────
 
+
 class BattleData(BaseModel):
     player_tag: str
     player_deck: list[str]  # Card names
@@ -101,19 +118,23 @@ class BattleData(BaseModel):
     trophy_change: int
     player_trophies: int
 
+
 class CoachingMessage(BaseModel):
     message: str
     player_tag: str
-    player_trophies: Optional[int] = 7000
-    current_deck: Optional[list[str]] = None
-    conversation_history: Optional[list[dict]] = None
+    player_trophies: int | None = 7000
+    current_deck: list[str] | None = None
+    conversation_history: list[dict] | None = None
+
 
 class MetaTrendData(BaseModel):
     archetypes: list[dict]  # [{"name": str, "win_rate": float, "usage": float, "trend": float}]
     season: int
     trophy_range: str
 
+
 # ─── Routes ────────────────────────────────────────────────────────────────────
+
 
 @app.get("/health")
 async def health():
@@ -130,8 +151,8 @@ async def analyze_battle(battle: BattleData):
     Duration: {battle.duration_seconds}s
     Trophy change: {battle.trophy_change:+d}
 
-    Player's Deck: {', '.join(battle.player_deck)}
-    Opponent's Deck: {', '.join(battle.opponent_deck)}
+    Player's Deck: {", ".join(battle.player_deck)}
+    Opponent's Deck: {", ".join(battle.opponent_deck)}
 
     Crowns: Player earned {battle.crowns_earned}, opponent earned {battle.crowns_lost}
 
@@ -150,15 +171,40 @@ async def analyze_battle(battle: BattleData):
             "input_schema": {
                 "type": "object",
                 "properties": {
-                    "biggest_mistake": {"type": "string", "description": "The player's biggest mistake with specific context"},
-                    "best_play": {"type": "string", "description": "The player's best decision in the match"},
-                    "focus_area": {"type": "string", "description": "One specific skill to practice"},
-                    "performance_score": {"type": "integer", "description": "Overall performance 0-100"},
-                    "key_matchup_insight": {"type": "string", "description": "Insight about this specific matchup"},
-                    "elixir_efficiency_rating": {"type": "string", "enum": ["poor", "average", "good", "excellent"]},
+                    "biggest_mistake": {
+                        "type": "string",
+                        "description": "The player's biggest mistake with specific context",
+                    },
+                    "best_play": {
+                        "type": "string",
+                        "description": "The player's best decision in the match",
+                    },
+                    "focus_area": {
+                        "type": "string",
+                        "description": "One specific skill to practice",
+                    },
+                    "performance_score": {
+                        "type": "integer",
+                        "description": "Overall performance 0-100",
+                    },
+                    "key_matchup_insight": {
+                        "type": "string",
+                        "description": "Insight about this specific matchup",
+                    },
+                    "elixir_efficiency_rating": {
+                        "type": "string",
+                        "enum": ["poor", "average", "good", "excellent"],
+                    },
                 },
-                "required": ["biggest_mistake", "best_play", "focus_area", "performance_score", "key_matchup_insight", "elixir_efficiency_rating"]
-            }
+                "required": [
+                    "biggest_mistake",
+                    "best_play",
+                    "focus_area",
+                    "performance_score",
+                    "key_matchup_insight",
+                    "elixir_efficiency_rating",
+                ],
+            },
         }
     ]
 
@@ -168,7 +214,7 @@ async def analyze_battle(battle: BattleData):
         system=BATTLE_ANALYST_PROMPT,
         tools=tools,
         tool_choice={"type": "tool", "name": "generate_coaching_report"},
-        messages=[{"role": "user", "content": battle_context}]
+        messages=[{"role": "user", "content": battle_context}],
     )
 
     # Extract tool use result
@@ -179,14 +225,16 @@ async def analyze_battle(battle: BattleData):
             tokens = response.usage.input_tokens + response.usage.output_tokens
 
             await save_battle(battle_id, battle.model_dump())
-            await save_coaching_report(report_id, battle_id, battle.player_tag, block.input, response.model, tokens)
+            await save_coaching_report(
+                report_id, battle_id, battle.player_tag, block.input, response.model, tokens
+            )
 
             return {
                 "status": "success",
                 "battle_id": battle_id,
                 "report": block.input,
                 "tokens_used": tokens,
-                "model": response.model
+                "model": response.model,
             }
 
     raise HTTPException(status_code=500, detail="Failed to generate coaching report")
@@ -209,7 +257,7 @@ async def coaching_chat(req: CoachingMessage):
     # Save user message to SQLite
     await save_message(req.player_tag, "user", req.message)
 
-    async def stream_response() -> AsyncGenerator[str, None]:
+    async def stream_response() -> AsyncGenerator[str]:
         full_response = ""
         with client.messages.stream(
             model="claude-sonnet-4-6",
@@ -228,11 +276,7 @@ async def coaching_chat(req: CoachingMessage):
             # Persist assistant reply
             await save_message(req.player_tag, "assistant", full_response, tokens, final.model)
 
-            done_data = json.dumps({
-                "type": "done",
-                "tokens": tokens,
-                "model": final.model
-            })
+            done_data = json.dumps({"type": "done", "tokens": tokens, "model": final.model})
             yield f"data: {done_data}\n\n"
 
     return StreamingResponse(
@@ -241,7 +285,7 @@ async def coaching_chat(req: CoachingMessage):
         headers={
             "Cache-Control": "no-cache",
             "X-Accel-Buffering": "no",
-        }
+        },
     )
 
 
@@ -266,12 +310,9 @@ async def analyze_meta_trends(data: MetaTrendData):
     response = client.messages.create(
         model="claude-sonnet-4-6",
         max_tokens=3000,
-        thinking={
-            "type": "enabled",
-            "budget_tokens": 2000
-        },
+        thinking={"type": "enabled", "budget_tokens": 2000},
         system=META_ANALYST_PROMPT,
-        messages=[{"role": "user", "content": trend_context}]
+        messages=[{"role": "user", "content": trend_context}],
     )
 
     # Extract thinking + response
@@ -286,9 +327,11 @@ async def analyze_meta_trends(data: MetaTrendData):
     return {
         "status": "success",
         "analysis": response_text,
-        "reasoning_preview": thinking_text[:200] + "..." if len(thinking_text) > 200 else thinking_text,
+        "reasoning_preview": (thinking_text[:REASONING_PREVIEW_MAX] + "...")
+        if len(thinking_text) > REASONING_PREVIEW_MAX
+        else thinking_text,
         "tokens_used": response.usage.input_tokens + response.usage.output_tokens,
-        "model": response.model
+        "model": response.model,
     }
 
 
@@ -299,7 +342,7 @@ async def analyze_deck(deck: list[str], player_trophies: int = 7000, playstyle: 
     prompt = f"""
     Analyze this Clash Royale deck for a {player_trophies} trophy player with a {playstyle} playstyle:
 
-    Deck: {', '.join(deck)}
+    Deck: {", ".join(deck)}
 
     Provide:
     1. Deck archetype and description
@@ -315,22 +358,21 @@ async def analyze_deck(deck: list[str], player_trophies: int = 7000, playstyle: 
         model="claude-sonnet-4-6",
         max_tokens=600,
         system=CR_EXPERT_BASE,
-        messages=[{"role": "user", "content": prompt}]
+        messages=[{"role": "user", "content": prompt}],
     )
 
     return {
         "status": "success",
         "deck": deck,
         "analysis": response.content[0].text,
-        "tokens_used": response.usage.input_tokens + response.usage.output_tokens
+        "tokens_used": response.usage.input_tokens + response.usage.output_tokens,
     }
 
 
 @app.get("/gdpr/export/{player_tag}")
 async def gdpr_export(player_tag: str):
     """GDPR Art. 20 — full data export from SQLite."""
-    data = await export_player_data(player_tag)
-    return data
+    return await export_player_data(player_tag)
 
 
 @app.delete("/gdpr/erase/{player_tag}")
@@ -341,12 +383,14 @@ async def gdpr_erase(player_tag: str):
         "player_tag": player_tag,
         "erased_at": datetime.now(UTC).isoformat(),
         "status": "complete",
-        "note": "All personal data deleted from local SQLite (battles, coaching, sessions, consent, account)."
+        "note": "All personal data deleted from local SQLite (battles, coaching, sessions, consent, account).",
     }
 
 
 @app.post("/gdpr/consent/{player_tag}")
-async def gdpr_consent(player_tag: str, analytics: bool = False, ai_coaching: bool = True, marketing: bool = False):
+async def gdpr_consent(
+    player_tag: str, analytics: bool = False, ai_coaching: bool = True, marketing: bool = False
+):
     """Record GDPR consent."""
     await save_consent(player_tag, analytics, ai_coaching, marketing)
     return {"status": "saved", "player_tag": player_tag}
@@ -366,6 +410,89 @@ async def coaching_history(player_tag: str, limit: int = 20):
     return {"player_tag": player_tag, "messages": history, "count": len(history)}
 
 
+# ─── Analytics engine endpoints ────────────────────────────────────────────────
+
+
+@app.get("/analytics/{player_tag}")
+async def get_player_analytics(player_tag: str):
+    """
+    Compute deterministic player state from battle history.
+    This is what Claude receives — no raw logs sent to AI.
+    """
+    battles = await get_recent_battles(player_tag, limit=100)
+    # Get trophies from user record
+    user = await get_user(player_tag)
+    trophies = user["trophies"] if user else 0
+
+    state = compute_player_state(player_tag, trophies, battles)
+    state_dict = asdict(state)
+
+    # Cache in player_analytics table
+    await save_player_analytics(player_tag, json.dumps(state_dict, default=str), len(battles))
+
+    return {
+        "status": "success",
+        "player_state": state_dict,
+        "battles_analyzed": len(battles),
+    }
+
+
+# ─── Weekly coaching plan (cached, AI-orchestrated) ────────────────────────────
+
+
+@app.post("/coach/weekly-plan/{player_tag}")
+async def get_weekly_plan(
+    player_tag: str,
+    force_regenerate: bool = Query(default=False),
+):
+    """
+    Generate (or return cached) weekly coaching plan.
+    Claude receives pre-computed player_state — never raw logs.
+    Only regenerates when force_regenerate=True or no cache exists for this week.
+    """
+    user = await get_user(player_tag)
+    trophies = user["trophies"] if user else 0
+
+    return await generate_weekly_plan(
+        player_tag=player_tag,
+        trophies=trophies,
+        client=client,
+        force_regenerate=force_regenerate,
+    )
+
+
+@app.post("/coach/question/{player_tag}")
+async def coaching_question(player_tag: str, question: str = Query(...)):
+    """
+    Streaming Q&A coaching grounded in player analytics.
+    Claude only sees pre-computed player_state, never raw battle logs.
+    """
+    user = await get_user(player_tag)
+    trophies = user["trophies"] if user else 0
+
+    await save_message(player_tag, "user", question)
+
+    async def stream():
+        full = ""
+        async for chunk in answer_coaching_question(player_tag, trophies, question, client):
+            if chunk.startswith("__DONE__"):
+                meta = json.loads(chunk[8:])
+                await save_message(
+                    player_tag, "assistant", full, meta.get("tokens", 0), meta.get("model", "")
+                )
+                yield f"data: {json.dumps({'type': 'done', **meta})}\n\n"
+            else:
+                full += chunk
+                yield f"data: {json.dumps({'type': 'text', 'content': chunk})}\n\n"
+
+    return StreamingResponse(
+        stream(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
 if __name__ == "__main__":
     import uvicorn
+
     uvicorn.run(app, host="0.0.0.0", port=8000)
