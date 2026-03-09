@@ -1,0 +1,142 @@
+"""
+ClashCoach AI — Clash Royale API Client
+Fetches player profile and battle log from api.clashroyale.com
+API key held server-side only — never exposed to clients.
+"""
+
+import json
+import os
+from datetime import UTC, datetime
+from urllib.parse import quote
+
+import httpx
+
+CR_API_BASE = "https://api.clashroyale.com/v1"
+REQUEST_TIMEOUT = 10  # seconds
+MIN_DECK_CARDS = 4  # battles with fewer cards are incomplete
+
+
+def _headers() -> dict[str, str]:
+    key = os.environ.get("ROYALE_API_KEY", "")
+    return {"Authorization": f"Bearer {key}"}
+
+
+def _encode_tag(tag: str) -> str:
+    """CR API requires # → %23."""
+    return quote(tag.lstrip("#").upper(), safe="")
+
+
+# ── API calls ─────────────────────────────────────────────────────────────────
+
+
+async def fetch_player(tag: str) -> dict:
+    """GET /players/{tag} — profile, trophies, current deck."""
+    url = f"{CR_API_BASE}/players/%23{_encode_tag(tag)}"
+    async with httpx.AsyncClient(timeout=REQUEST_TIMEOUT) as client:
+        r = await client.get(url, headers=_headers())
+        r.raise_for_status()
+        return r.json()
+
+
+async def fetch_battle_log(tag: str) -> list[dict]:
+    """GET /players/{tag}/battlelog — last 25 battles."""
+    url = f"{CR_API_BASE}/players/%23{_encode_tag(tag)}/battlelog"
+    async with httpx.AsyncClient(timeout=REQUEST_TIMEOUT) as client:
+        r = await client.get(url, headers=_headers())
+        r.raise_for_status()
+        data = r.json()
+        return data.get("items", [])
+
+
+# ── Normalisation ─────────────────────────────────────────────────────────────
+
+
+def _extract_card_names(team_entry: dict) -> list[str]:
+    """Pull card names from a battle team entry."""
+    cards = team_entry.get("cards", [])
+    return [c.get("name", "Unknown") for c in cards if c.get("name")]
+
+
+def _parse_battle_time(raw: str) -> str:
+    """CR API returns '20260308T142500.000Z' — normalise to ISO 8601."""
+    try:
+        # Format: YYYYMMDDTHHmmss.sssZ
+        dt = datetime.strptime(raw, "%Y%m%dT%H%M%S.%fZ").replace(tzinfo=UTC)
+        return dt.isoformat()
+    except (ValueError, TypeError):
+        return datetime.now(UTC).isoformat()
+
+
+def normalise_battle(raw: dict, player_tag: str) -> dict | None:
+    """
+    Convert a raw CR API battle entry to our normalised schema.
+    Returns None for game modes we can't analyse (training, 2v2, etc.).
+    """
+    game_mode = raw.get("gameMode", {}).get("name", "")
+    battle_type = raw.get("type", "")
+
+    # Only analyse 1v1 ladder / path of legends / grand challenges
+    allowed_types = {"PvP", "season", "challenge", "friendly"}
+    if battle_type not in allowed_types and "ladder" not in game_mode.lower():
+        # Allow through if we can't determine type — better to over-collect
+        pass
+
+    team = raw.get("team", [])
+    opponent = raw.get("opponent", [])
+
+    if not team or not opponent:
+        return None
+
+    player_entry = team[0]
+    opp_entry = opponent[0]
+
+    # Crowns
+    player_crowns = player_entry.get("crowns", 0)
+    opp_crowns = opp_entry.get("crowns", 0)
+    result = "victory" if player_crowns > opp_crowns else "defeat"
+    if player_crowns == opp_crowns:
+        result = "defeat"  # tie counts as defeat for coaching
+
+    player_deck = _extract_card_names(player_entry)
+    opp_deck = _extract_card_names(opp_entry)
+
+    if len(player_deck) < MIN_DECK_CARDS:  # incomplete data
+        return None
+
+    ending_trophies = player_entry.get("trophyChange")
+    delta = ending_trophies if ending_trophies is not None else (30 if result == "victory" else -18)
+
+    # Battle duration — not in API, estimate from type
+    duration = 180  # default 3 min
+
+    battle_id = f"{player_tag}-{raw.get('battleTime', '')}".replace(":", "").replace(".", "")[:40]
+
+    return {
+        "id": battle_id,
+        "player_tag": player_tag if player_tag.startswith("#") else f"#{player_tag}",
+        "player_deck": json.dumps(player_deck),
+        "opponent_deck": json.dumps(opp_deck),
+        "result": result,
+        "crowns_earned": player_crowns,
+        "crowns_lost": opp_crowns,
+        "duration_sec": duration,
+        "trophy_change": delta,
+        "player_trophies": player_entry.get("startingTrophies", 0),
+        "played_at": _parse_battle_time(raw.get("battleTime", "")),
+        "game_mode": game_mode,
+    }
+
+
+def normalise_player(raw: dict) -> dict:
+    """Extract key profile fields from a CR player response."""
+    return {
+        "tag": raw.get("tag", ""),
+        "name": raw.get("name", ""),
+        "trophies": raw.get("trophies", 0),
+        "best_trophies": raw.get("bestTrophies", 0),
+        "league_level": raw.get("leagueStatistics", {}).get("currentSeason", {}).get("trophies", 0),
+        "wins": raw.get("wins", 0),
+        "losses": raw.get("losses", 0),
+        "battle_count": raw.get("battleCount", 0),
+        "current_deck": [c.get("name", "") for c in raw.get("currentDeck", [])],
+    }

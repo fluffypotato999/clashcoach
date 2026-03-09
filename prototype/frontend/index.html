@@ -421,6 +421,14 @@
     </nav>
 
     <div class="sidebar-footer">
+      <button id="sync-btn" onclick="if(playerTag) syncPlayer(playerTag); else openTagModal();"
+        style="width:100%;padding:9px;background:var(--gold-dim);border:1px solid var(--gold);
+               border-radius:8px;color:var(--gold);font-size:12px;font-weight:600;
+               cursor:pointer;margin-bottom:10px;transition:background .15s"
+        onmouseover="this.style.background='rgba(245,166,35,.22)'"
+        onmouseout="this.style.background='var(--gold-dim)'">
+        ↻ Sync Battles
+      </button>
       <div class="tier-badge">
         <strong>⚡ Pro Plan</strong>
         Unlimited coaching
@@ -434,6 +442,9 @@
     <!-- ══ DASHBOARD ══ -->
     <div id="view-dashboard" class="view active">
       <div class="dash-scroll">
+
+        <!-- Status / setup banner -->
+        <div id="status-banner" style="display:none;background:var(--bg2);border:1px solid var(--border);border-radius:12px;padding:16px 20px;font-size:13px;color:var(--text2);line-height:1.7"></div>
 
         <!-- Player analytics (populated after tag is set) -->
         <div id="analytics-panel" class="analytics-card" style="display:none"></div>
@@ -815,21 +826,64 @@ async function saveTag() {
   const tag = raw.startsWith('#') ? raw : '#' + raw;
 
   closeTagModal();
-  toast('Loading player data...');
-
-  // Upsert user on backend
-  try {
-    await fetch(`${API}/gdpr/consent/${encodeURIComponent(tag)}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' }
-    });
-  } catch { /* backend may not need this for demo */ }
-
   playerTag = tag;
   localStorage.setItem('cr_player_tag', tag);
   updateSidebar({ tag, name: tag, trophies: 0 });
-  await loadAnalytics();
-  toast(`✅ Loaded ${tag}`);
+
+  // Try to sync from CR API first
+  await syncPlayer(tag);
+}
+
+async function syncPlayer(tag) {
+  const syncBtn = document.getElementById('sync-btn');
+  if (syncBtn) { syncBtn.textContent = '⏳ Syncing...'; syncBtn.disabled = true; }
+  showBanner('loading', `Syncing ${tag} from Clash Royale...`);
+
+  try {
+    const r = await fetch(`${API}/sync/${encodeURIComponent(tag)}`, { method: 'POST' });
+    const data = await r.json();
+
+    if (!r.ok) {
+      if (data?.detail?.error?.includes('ROYALE_API_KEY')) {
+        showBanner('setup', data.detail.setup);
+      } else {
+        showBanner('error', data?.detail || 'Sync failed');
+      }
+      // Even without sync, try to load whatever's in the DB
+      await loadAnalytics();
+      return;
+    }
+
+    hideBanner();
+    updateSidebar({ tag, name: data.name, trophies: data.trophies });
+    toast(`✅ Synced ${data.name} · ${data.battles_added} new battles`);
+    await loadAnalytics();
+
+  } catch {
+    showBanner('error', 'Cannot reach backend at localhost:8000');
+  } finally {
+    if (syncBtn) { syncBtn.textContent = '↻ Sync'; syncBtn.disabled = false; }
+  }
+}
+
+function showBanner(type, msg) {
+  const b = document.getElementById('status-banner');
+  const icons = { loading: '⏳', setup: '⚙️', error: '⚠️' };
+  const colors = { loading: 'var(--gold)', setup: 'var(--blue)', error: 'var(--red)' };
+  b.innerHTML = `
+    <span style="color:${colors[type]}">${icons[type]} ${msg}</span>
+    ${type === 'setup' ? `<br><br>
+      <strong style="color:var(--text2)">To show real battle data:</strong><br>
+      1. Get a free key at <a href="https://developer.clashroyale.com" target="_blank" style="color:var(--gold)">developer.clashroyale.com</a><br>
+      2. Add to <code style="color:var(--gold)">prototype/backend/.env</code> → <code style="color:var(--gold)">ROYALE_API_KEY=your_key</code><br>
+      3. Restart the backend → click <strong>↻ Sync</strong>
+    ` : ''}`;
+  b.style.display = 'block';
+}
+
+function hideBanner() {
+  const b = document.getElementById('status-banner');
+  if (b) b.style.display = 'none';
 }
 
 function updateSidebar({ tag, name, trophies }) {
@@ -1269,16 +1323,21 @@ async function analyzeTrends() {
 
 // ── Init ──────────────────────────────────────────────────────────────────────
 async function init() {
+  // Check which API keys are configured
+  try {
+    const cfg = await (await fetch(`${API}/config`)).json();
+    if (!cfg.royale_api_key) {
+      showBanner('setup', 'Clash Royale API key not configured — battles cannot be fetched yet.');
+    }
+  } catch { /* backend offline handled by checkBackend */ }
+
   if (playerTag) {
-    // Restore saved tag to sidebar
     updateSidebar({ tag: playerTag, name: playerTag, trophies: playerTrophies });
-    // Load analytics silently in background
-    loadAnalytics();
     document.getElementById('no-tag-prompt').style.display = 'none';
+    // Sync then load analytics
+    await syncPlayer(playerTag);
   } else {
-    // No tag saved — show prompt on dashboard
     document.getElementById('no-tag-prompt').style.display = 'block';
-    // Open modal automatically on first visit
     openTagModal();
   }
 }

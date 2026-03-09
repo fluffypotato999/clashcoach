@@ -20,6 +20,7 @@ from pydantic import BaseModel
 
 from analytics import compute_player_state
 from coaching_orchestrator import answer_coaching_question, generate_weekly_plan
+from cr_api import fetch_battle_log, fetch_player, normalise_battle, normalise_player
 from database import (
     erase_player_data,
     export_player_data,
@@ -32,6 +33,7 @@ from database import (
     save_consent,
     save_message,
     save_player_analytics,
+    save_raw_snapshot,
     upsert_user,
 )
 
@@ -490,6 +492,110 @@ async def coaching_question(player_tag: str, question: str = Query(...)):
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+# ─── Config / health ───────────────────────────────────────────────────────────
+
+
+@app.get("/config")
+async def get_config():
+    """Returns which API keys are configured — values never exposed."""
+    return {
+        "royale_api_key": bool(os.environ.get("ROYALE_API_KEY")),
+        "anthropic_api_key": bool(os.environ.get("ANTHROPIC_API_KEY")),
+        "environment": os.environ.get("ENVIRONMENT", "development"),
+    }
+
+
+# ─── CR API sync ───────────────────────────────────────────────────────────────
+
+
+@app.post("/sync/{player_tag}")
+async def sync_player(player_tag: str):
+    """
+    Fetch latest profile + battle log from Clash Royale API.
+    Normalises and stores results in SQLite (Tier 1 + Tier 2).
+    Returns sync summary including battles_added count.
+    """
+    royale_key = os.environ.get("ROYALE_API_KEY", "")
+    if not royale_key:
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "error": "ROYALE_API_KEY not configured",
+                "setup": "Get a free key at developer.clashroyale.com → add to prototype/backend/.env",
+            },
+        )
+
+    tag = player_tag if player_tag.startswith("#") else f"#{player_tag}"
+
+    # 1. Fetch from CR API
+    http_not_found, http_forbidden = 404, 403
+    try:
+        raw_profile = await fetch_player(tag)
+        raw_battles = await fetch_battle_log(tag)
+    except Exception as exc:  # noqa: BLE001
+        status = getattr(getattr(exc, "response", None), "status_code", None)
+        if status == http_not_found:
+            raise HTTPException(status_code=404, detail=f"Player {tag} not found") from exc
+        if status == http_forbidden:
+            raise HTTPException(
+                status_code=403, detail="Invalid or expired Royale API key"
+            ) from exc
+        raise HTTPException(status_code=502, detail=f"CR API error: {exc}") from exc
+
+    # 2. Persist raw snapshots (Tier 1 — 30 day retention)
+    await save_raw_snapshot(tag, "profile", json.dumps(raw_profile))
+    await save_raw_snapshot(tag, "battle_log", json.dumps(raw_battles))
+
+    # 3. Normalise + upsert player
+    profile = normalise_player(raw_profile)
+    await upsert_user(tag, profile["name"], profile["trophies"])
+
+    # 4. Normalise + store battles (Tier 2 — deduped by ID)
+    battles_added = 0
+    battles_skipped = 0
+    for raw in raw_battles:
+        normalised = normalise_battle(raw, tag)
+        if normalised is None:
+            battles_skipped += 1
+            continue
+        try:
+            await save_battle(
+                normalised["id"],
+                {
+                    "player_tag": normalised["player_tag"],
+                    "player_deck": json.loads(normalised["player_deck"]),
+                    "opponent_deck": json.loads(normalised["opponent_deck"]),
+                    "result": normalised["result"],
+                    "crowns_earned": normalised["crowns_earned"],
+                    "crowns_lost": normalised["crowns_lost"],
+                    "duration_seconds": normalised["duration_sec"],
+                    "trophy_change": normalised["trophy_change"],
+                    "player_trophies": normalised["player_trophies"],
+                },
+            )
+            battles_added += 1
+        except Exception:  # noqa: BLE001
+            battles_skipped += 1  # likely duplicate
+
+    # 5. Recompute analytics (Tier 3)
+    battles = await get_recent_battles(tag, limit=100)
+    state = compute_player_state(tag, profile["trophies"], battles)
+    await save_player_analytics(tag, json.dumps(asdict(state), default=str), len(battles))
+
+    return {
+        "status": "ok",
+        "player_tag": tag,
+        "name": profile["name"],
+        "trophies": profile["trophies"],
+        "battles_fetched": len(raw_battles),
+        "battles_added": battles_added,
+        "battles_skipped": battles_skipped,
+        "total_battles_stored": len(battles),
+        "analytics_computed": True,
+        "synced_at": datetime.now(UTC).isoformat(),
+    }
 
 
 if __name__ == "__main__":
