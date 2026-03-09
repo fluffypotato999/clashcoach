@@ -45,7 +45,8 @@ async def fetch_battle_log(tag: str) -> list[dict]:
         r = await client.get(url, headers=_headers())
         r.raise_for_status()
         data = r.json()
-        return data.get("items", [])
+        # API returns a plain list or {"items": [...]} depending on version
+        return data if isinstance(data, list) else data.get("items", [])
 
 
 # ── Normalisation ─────────────────────────────────────────────────────────────
