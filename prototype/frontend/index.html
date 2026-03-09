@@ -82,7 +82,7 @@
     .profile-sub  { font-size: 11px; color: var(--gold); margin-top: 2px; }
     .profile-rank { font-size: 10px; color: var(--text3); margin-top: 1px; }
 
-    nav { flex: 1; padding: 8px 0; }
+    nav { flex: 1; padding: 8px 0; overflow-y: auto; min-height: 0; }
     .nav-item {
       display: flex; align-items: center; gap: 10px;
       padding: 10px 16px; cursor: pointer;
@@ -442,6 +442,21 @@
     <!-- ══ DASHBOARD ══ -->
     <div id="view-dashboard" class="view active">
       <div class="dash-scroll">
+
+        <!-- Sync bar — always visible on dashboard -->
+        <div style="display:flex;align-items:center;gap:10px">
+          <button id="sync-btn-dash"
+            onclick="if(playerTag) syncPlayer(playerTag); else openTagModal();"
+            style="padding:10px 20px;background:var(--gold);color:#000;border:none;
+                   border-radius:10px;font-size:13px;font-weight:700;cursor:pointer;
+                   transition:opacity .15s;white-space:nowrap"
+            onmouseover="this.style.opacity='.85'" onmouseout="this.style.opacity='1'">
+            ↻ Sync Battles
+          </button>
+          <span id="sync-status" style="font-size:12px;color:var(--text3)">
+            Pull your latest battles from Clash Royale
+          </span>
+        </div>
 
         <!-- Status / setup banner -->
         <div id="status-banner" style="display:none;background:var(--bg2);border:1px solid var(--border);border-radius:12px;padding:16px 20px;font-size:13px;color:var(--text2);line-height:1.7"></div>
@@ -835,8 +850,13 @@ async function saveTag() {
 }
 
 async function syncPlayer(tag) {
-  const syncBtn = document.getElementById('sync-btn');
-  if (syncBtn) { syncBtn.textContent = '⏳ Syncing...'; syncBtn.disabled = true; }
+  // Update both sync buttons
+  ['sync-btn', 'sync-btn-dash'].forEach(id => {
+    const b = document.getElementById(id);
+    if (b) { b.textContent = '⏳ Syncing...'; b.disabled = true; }
+  });
+  const statusEl = document.getElementById('sync-status');
+  if (statusEl) statusEl.textContent = `Syncing ${tag}...`;
   showBanner('loading', `Syncing ${tag} from Clash Royale...`);
 
   try {
@@ -856,13 +876,19 @@ async function syncPlayer(tag) {
 
     hideBanner();
     updateSidebar({ tag, name: data.name, trophies: data.trophies });
+    const statusEl2 = document.getElementById('sync-status');
+    const now = new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+    if (statusEl2) statusEl2.textContent = `Last synced ${now} · ${data.battles_added} new battles · ${data.total_battles_stored} total`;
     toast(`✅ Synced ${data.name} · ${data.battles_added} new battles`);
     await loadAnalytics();
 
   } catch {
     showBanner('error', 'Cannot reach backend at localhost:8000');
   } finally {
-    if (syncBtn) { syncBtn.textContent = '↻ Sync'; syncBtn.disabled = false; }
+    ['sync-btn', 'sync-btn-dash'].forEach(id => {
+      const b = document.getElementById(id);
+      if (b) { b.textContent = '↻ Sync Battles'; b.disabled = false; }
+    });
   }
 }
 
