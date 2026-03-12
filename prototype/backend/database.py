@@ -48,6 +48,8 @@ async def init_db():
                 trophy_change   INTEGER DEFAULT 0,
                 player_trophies INTEGER DEFAULT 0,
                 game_mode       TEXT DEFAULT "",
+                player_deck_imgs TEXT DEFAULT "[]",
+                opp_deck_imgs    TEXT DEFAULT "[]",
                 played_at       TEXT NOT NULL,
                 FOREIGN KEY (player_tag) REFERENCES users(player_tag)
             );
@@ -179,8 +181,8 @@ async def save_battle(battle_id: str, battle_data: dict) -> str:
             INSERT OR IGNORE INTO battles
             (id, player_tag, player_deck, opponent_deck, result,
              crowns_earned, crowns_lost, duration_sec, trophy_change,
-             player_trophies, game_mode, played_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             player_trophies, game_mode, player_deck_imgs, opp_deck_imgs, played_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
             (
                 battle_id,
@@ -194,6 +196,8 @@ async def save_battle(battle_id: str, battle_data: dict) -> str:
                 battle_data.get("trophy_change", 0),
                 battle_data.get("player_trophies", 0),
                 battle_data.get("game_mode", ""),
+                json.dumps(battle_data.get("player_deck_imgs", [])),
+                json.dumps(battle_data.get("opp_deck_imgs", [])),
                 played_at,
             ),
         )
@@ -223,7 +227,7 @@ async def save_coaching_report(
             INSERT OR IGNORE INTO coaching_reports
             (id, battle_id, player_tag, biggest_mistake, best_play, focus_area,
              key_matchup_insight, performance_score, elixir_rating, model_used, tokens_used, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
             (
                 report_id,

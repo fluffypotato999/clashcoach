@@ -1442,9 +1442,7 @@ async function analyzeTrends() {
 
 // ── Battle History ────────────────────────────────────────────────────────────
 
-const CARD_CDN = 'https://cdn.royaleapi.com/static/img/cards-150';
-
-// Manually mapped slugs for cards where simple lowercasing fails
+// Slug overrides used as fallback when no direct URL is available
 const CARD_SLUG_OVERRIDES = {
   'p.e.k.k.a': 'pekka',
   'mini p.e.k.k.a': 'mini-pekka',
@@ -1513,16 +1511,18 @@ function cardSlug(name) {
   return CARD_SLUG_OVERRIDES[lower] || lower.replace(/[^a-z0-9-]/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '');
 }
 
-function cardImgUrl(name) {
-  return `${CARD_CDN}/${cardSlug(name)}.png`;
+// Route card images through the local backend proxy so file:// pages
+// aren't blocked by CDN referrer policies
+function proxiedCardUrl(directUrl, name) {
+  if (directUrl) return `${API}/card-img?url=${encodeURIComponent(directUrl)}`;
+  return `${API}/card-img?name=${encodeURIComponent(name)}`;
 }
 
-function cardImg(name) {
-  const slug = cardSlug(name);
-  return `<img class="bh-card-img"
-    src="${CARD_CDN}/${slug}.png"
-    alt="${name}" title="${name}"
-    onerror="this.style.background='var(--bg3)';this.style.display='flex';this.title='${name}';this.src='data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22/>'">`;
+function cardImg(name, directUrl) {
+  const src = proxiedCardUrl(directUrl || '', name);
+  const safe = name.replace(/'/g, '&#39;');
+  return `<img class="bh-card-img" src="${src}" alt="${safe}" title="${safe}"
+    onerror="this.src='${API}/card-img?name=${encodeURIComponent(name)}'">`;
 }
 
 function gameModeName(raw) {
@@ -1547,8 +1547,10 @@ function timeAgo(isoString) {
 }
 
 function renderBattle(b) {
-  const playerDeck  = typeof b.player_deck  === 'string' ? JSON.parse(b.player_deck)  : b.player_deck;
-  const opponentDeck = typeof b.opponent_deck === 'string' ? JSON.parse(b.opponent_deck) : b.opponent_deck;
+  const playerDeck   = typeof b.player_deck  === 'string' ? JSON.parse(b.player_deck)  : (b.player_deck  || []);
+  const opponentDeck = typeof b.opponent_deck === 'string' ? JSON.parse(b.opponent_deck) : (b.opponent_deck || []);
+  const playerImgs   = typeof b.player_deck_imgs  === 'string' ? JSON.parse(b.player_deck_imgs)  : (b.player_deck_imgs  || []);
+  const oppImgs      = typeof b.opp_deck_imgs      === 'string' ? JSON.parse(b.opp_deck_imgs)      : (b.opp_deck_imgs      || []);
 
   const isWin  = b.result === 'victory';
   const isDraw = b.crowns_earned === b.crowns_lost;
@@ -1565,8 +1567,8 @@ function renderBattle(b) {
   const modeLabel = gameModeName(b.game_mode);
   const timeLabel = timeAgo(b.played_at);
 
-  const playerCards  = playerDeck.slice(0, 8).map(cardImg).join('');
-  const oppCards     = opponentDeck.slice(0, 8).map(cardImg).join('');
+  const playerCards = playerDeck.slice(0, 8).map((name, i) => cardImg(name, playerImgs[i] || '')).join('');
+  const oppCards    = opponentDeck.slice(0, 8).map((name, i) => cardImg(name, oppImgs[i]   || '')).join('');
 
   // encode for onclick
   const playerDeckStr = JSON.stringify(playerDeck).replace(/'/g, '&#39;').replace(/"/g, '&quot;');

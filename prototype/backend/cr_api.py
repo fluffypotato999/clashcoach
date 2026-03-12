@@ -58,6 +58,12 @@ def _extract_card_names(team_entry: dict) -> list[str]:
     return [c.get("name", "Unknown") for c in cards if c.get("name")]
 
 
+def _extract_card_imgs(team_entry: dict) -> list[str]:
+    """Pull official card image URLs from a battle team entry."""
+    cards = team_entry.get("cards", [])
+    return [c.get("iconUrls", {}).get("medium", "") for c in cards if c.get("name")]
+
+
 def _parse_battle_time(raw: str) -> str:
     """CR API returns '20260308T142500.000Z' — normalise to ISO 8601."""
     try:
@@ -100,6 +106,8 @@ def normalise_battle(raw: dict, player_tag: str) -> dict | None:
 
     player_deck = _extract_card_names(player_entry)
     opp_deck = _extract_card_names(opp_entry)
+    player_imgs = _extract_card_imgs(player_entry)
+    opp_imgs = _extract_card_imgs(opp_entry)
 
     if len(player_deck) < MIN_DECK_CARDS:  # incomplete data
         return None
@@ -125,6 +133,8 @@ def normalise_battle(raw: dict, player_tag: str) -> dict | None:
         "player_trophies": player_entry.get("startingTrophies", 0),
         "played_at": _parse_battle_time(raw.get("battleTime", "")),
         "game_mode": game_mode,
+        "player_deck_imgs": player_imgs,
+        "opp_deck_imgs": opp_imgs,
     }
 
 

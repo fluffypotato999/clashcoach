@@ -575,6 +575,8 @@ async def sync_player(player_tag: str):
                     "player_trophies": normalised["player_trophies"],
                     "played_at": normalised["played_at"],
                     "game_mode": normalised.get("game_mode", ""),
+                    "player_deck_imgs": normalised.get("player_deck_imgs", []),
+                    "opp_deck_imgs": normalised.get("opp_deck_imgs", []),
                 },
             )
             battles_added += 1
@@ -598,6 +600,68 @@ async def sync_player(player_tag: str):
         "analytics_computed": True,
         "synced_at": datetime.now(UTC).isoformat(),
     }
+
+
+# ─── Card image proxy ─────────────────────────────────────────────────────────
+# Proxying through localhost bypasses CDN referrer restrictions that block
+# requests from file:// pages in the browser.
+
+import httpx as _httpx  # noqa: E402
+from fastapi.responses import Response  # noqa: E402
+
+CARD_CDN_BASE = "https://api-assets.clashroyale.com/cards/300"
+CARD_CDN_ALT = "https://cdn.royaleapi.com/static/img/cards-150"
+PROXY_TIMEOUT = 8
+
+
+def _royale_slug(name: str) -> str:
+    """Convert card name to royaleapi CDN slug."""
+    overrides = {
+        "p.e.k.k.a": "pekka",
+        "mini p.e.k.k.a": "mini-pekka",
+        "the log": "the-log",
+        "x-bow": "x-bow",
+    }
+    lower = name.lower().strip()
+    return overrides.get(lower, lower.replace(" ", "-").replace(".", "").replace("'", ""))
+
+
+@app.get("/card-img")
+async def proxy_card_image(url: str = Query(default=""), name: str = Query(default="")):
+    """
+    Proxy card images through localhost to avoid CDN referrer blocks.
+    Tries the direct URL first, falls back to royaleapi CDN slug.
+    """
+    targets = []
+    if url:
+        targets.append(url)
+    if name:
+        targets.append(f"{CARD_CDN_ALT}/{_royale_slug(name)}.png")
+
+    async with _httpx.AsyncClient(timeout=PROXY_TIMEOUT, follow_redirects=True) as client:
+        for target in targets:
+            try:
+                r = await client.get(target)
+                if r.status_code == 200:  # noqa: PLR2004
+                    return Response(
+                        content=r.content,
+                        media_type=r.headers.get("content-type", "image/png"),
+                        headers={"Cache-Control": "public, max-age=86400"},
+                    )
+            except Exception:  # noqa: BLE001
+                continue
+
+    # Transparent 1×1 pixel fallback so <img> doesn't show broken icon
+    transparent_png = (
+        b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00"
+        b"\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89\x00\x00\x00\nIDATx"
+        b"\x9cc\x00\x01\x00\x00\x05\x00\x01\r\n-\xb4\x00\x00\x00\x00IEND\xaeB`\x82"
+    )
+    return Response(
+        content=transparent_png,
+        media_type="image/png",
+        headers={"Cache-Control": "public, max-age=3600"},
+    )
 
 
 if __name__ == "__main__":
