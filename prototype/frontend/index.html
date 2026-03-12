@@ -105,6 +105,74 @@
     }
     .tier-badge strong { display: block; font-size: 12px; margin-bottom: 2px; }
 
+    /* ── Battle History ── */
+    .battle-history-scroll { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+
+    .bh-card {
+      background: var(--bg2); border-radius: 12px; overflow: hidden;
+      border: 1px solid var(--border); transition: border-color .15s;
+    }
+    .bh-card:hover { border-color: #3a3a55; }
+
+    /* Result bar: coloured left edge */
+    .bh-header {
+      display: flex; align-items: center; gap: 12px;
+      padding: 10px 14px; border-bottom: 1px solid var(--border);
+    }
+    .bh-result-badge {
+      font-size: 11px; font-weight: 800; letter-spacing: .8px;
+      padding: 3px 9px; border-radius: 6px; flex-shrink: 0;
+    }
+    .bh-win  { background: rgba(76,175,80,.18);  color: var(--green); }
+    .bh-loss { background: rgba(244,67,54,.18);  color: var(--red);   }
+    .bh-draw { background: rgba(255,193,7,.18);  color: #FFC107;      }
+
+    .bh-crowns { font-size: 15px; font-weight: 800; color: var(--text); }
+    .bh-mode   { font-size: 11px; color: var(--text3); background: var(--bg3); padding: 2px 8px; border-radius: 6px; }
+    .bh-meta   { margin-left: auto; text-align: right; }
+    .bh-time   { font-size: 11px; color: var(--text3); }
+    .bh-trophy { font-size: 12px; font-weight: 700; }
+
+    /* Deck rows */
+    .bh-decks { padding: 10px 14px; display: flex; flex-direction: column; gap: 8px; }
+
+    .bh-deck-row { display: flex; align-items: center; gap: 8px; }
+    .bh-deck-label {
+      font-size: 10px; color: var(--text3); letter-spacing: .6px;
+      width: 28px; flex-shrink: 0; text-align: right;
+    }
+    .bh-cards { display: flex; gap: 3px; flex-wrap: nowrap; overflow: hidden; }
+
+    .bh-card-img {
+      width: 38px; height: 46px; border-radius: 5px; object-fit: cover;
+      background: var(--bg3); flex-shrink: 0; position: relative;
+      display: block; border: 1px solid rgba(255,255,255,.06);
+      transition: transform .15s;
+    }
+    .bh-card-img:hover { transform: scale(1.15); z-index: 10; }
+
+    .bh-vs {
+      font-size: 10px; font-weight: 800; color: var(--text3);
+      text-align: center; letter-spacing: 1px; padding: 2px 0;
+    }
+
+    /* AI analyze button on each card */
+    .bh-analyze-btn {
+      margin-left: auto; font-size: 11px; color: var(--gold);
+      border: 1px solid rgba(245,166,35,.35); background: var(--gold-dim);
+      border-radius: 7px; padding: 4px 10px; cursor: pointer; flex-shrink: 0;
+      transition: background .15s; white-space: nowrap;
+    }
+    .bh-analyze-btn:hover { background: rgba(245,166,35,.22); }
+
+    /* Loading skeleton */
+    .bh-skeleton {
+      background: linear-gradient(90deg, var(--bg2) 25%, var(--bg3) 50%, var(--bg2) 75%);
+      background-size: 200% 100%; animation: shimmer 1.4s infinite;
+      border-radius: 12px; height: 110px;
+    }
+    @keyframes shimmer { 0%{background-position:200% 0} 100%{background-position:-200% 0} }
+
     /* ── Main panel ── */
     .main { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
 
@@ -414,6 +482,9 @@
       </div>
       <div class="nav-item" onclick="showView('deck')">
         <span class="nav-icon">🃏</span> Deck Lab
+      </div>
+      <div class="nav-item" onclick="showView('history'); loadBattleHistory()">
+        <span class="nav-icon">📋</span> Battle History
       </div>
       <div class="nav-item" onclick="showView('trends')">
         <span class="nav-icon">📈</span> Meta Trends
@@ -784,6 +855,28 @@
           <div style="font-size:12px;font-weight:700;color:var(--gold);margin-bottom:10px">🤖 AI Meta Insight · claude-sonnet-4-6</div>
           <div id="trend-insight-text" style="font-size:13.5px;color:var(--text2);line-height:1.6;white-space:pre-wrap"></div>
         </div>
+      </div>
+    </div>
+
+    <!-- ══ BATTLE HISTORY ══ -->
+    <div id="view-history" class="view">
+      <div class="view-header">
+        <div>
+          <h2>Battle History</h2>
+          <p id="history-subtitle">Last 20 battles</p>
+        </div>
+        <button onclick="syncAndReloadHistory()"
+          style="padding:8px 16px;background:var(--gold-dim);border:1px solid var(--gold);
+                 border-radius:8px;color:var(--gold);font-size:12px;font-weight:600;cursor:pointer">
+          ↻ Refresh
+        </button>
+      </div>
+      <div class="battle-history-scroll" id="battle-history-list">
+        <!-- populated by JS -->
+        <div class="bh-skeleton"></div>
+        <div class="bh-skeleton"></div>
+        <div class="bh-skeleton"></div>
+        <div class="bh-skeleton"></div>
       </div>
     </div>
 
@@ -1344,6 +1437,227 @@ async function analyzeTrends() {
     text.textContent = data.analysis;
   } catch {
     text.textContent = '⚠ Analysis failed. Check backend is running.';
+  }
+}
+
+// ── Battle History ────────────────────────────────────────────────────────────
+
+const CARD_CDN = 'https://cdn.royaleapi.com/static/img/cards-150';
+
+// Manually mapped slugs for cards where simple lowercasing fails
+const CARD_SLUG_OVERRIDES = {
+  'p.e.k.k.a': 'pekka',
+  'mini p.e.k.k.a': 'mini-pekka',
+  'the log': 'the-log',
+  'x-bow': 'x-bow',
+  'goblin giant': 'goblin-giant',
+  'royal giant': 'royal-giant',
+  'electro giant': 'electro-giant',
+  'mega knight': 'mega-knight',
+  'night witch': 'night-witch',
+  'lava hound': 'lava-hound',
+  'baby dragon': 'baby-dragon',
+  'ice wizard': 'ice-wizard',
+  'battle ram': 'battle-ram',
+  'dark prince': 'dark-prince',
+  'bomb tower': 'bomb-tower',
+  'barbarian barrel': 'barbarian-barrel',
+  'royal delivery': 'royal-delivery',
+  'giant snowball': 'giant-snowball',
+  'electro wizard': 'electro-wizard',
+  'ice spirit': 'ice-spirit',
+  'fire spirit': 'fire-spirit',
+  'electro spirit': 'electro-spirit',
+  'goblin barrel': 'goblin-barrel',
+  'goblin hut': 'goblin-hut',
+  'dart goblin': 'dart-goblin',
+  'goblin gang': 'goblin-gang',
+  'goblin drill': 'goblin-drill',
+  'goblin cage': 'goblin-cage',
+  'goblin demolisher': 'goblin-demolisher',
+  'wall breakers': 'wall-breakers',
+  'hog rider': 'hog-rider',
+  'skeleton army': 'skeleton-army',
+  'skeleton dragons': 'skeleton-dragons',
+  'skeleton king': 'skeleton-king',
+  'three musketeers': 'three-musketeers',
+  'inferno dragon': 'inferno-dragon',
+  'inferno tower': 'inferno-tower',
+  'witch': 'witch',
+  'valkyrie': 'valkyrie',
+  'musketeer': 'musketeer',
+  'giant skeleton': 'giant-skeleton',
+  'bomb goblin': 'bomb-goblin',
+  'lumberjack': 'lumberjack',
+  'magic archer': 'magic-archer',
+  'mega minion': 'mega-minion',
+  'flying machine': 'flying-machine',
+  'cannon cart': 'cannon-cart',
+  'elite barbarians': 'elite-barbarians',
+  'royal hogs': 'royal-hogs',
+  'royal recruits': 'royal-recruits',
+  'golden knight': 'golden-knight',
+  'mighty miner': 'mighty-miner',
+  'archer queen': 'archer-queen',
+  'monk': 'monk',
+  'phoenix': 'phoenix',
+  'little prince': 'little-prince',
+  'devious jester': 'devious-jester',
+  'berserker': 'berserker',
+  'vines': 'vines',
+  'zappies': 'zappies',
+};
+
+function cardSlug(name) {
+  const lower = name.toLowerCase().trim();
+  return CARD_SLUG_OVERRIDES[lower] || lower.replace(/[^a-z0-9-]/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '');
+}
+
+function cardImgUrl(name) {
+  return `${CARD_CDN}/${cardSlug(name)}.png`;
+}
+
+function cardImg(name) {
+  const slug = cardSlug(name);
+  return `<img class="bh-card-img"
+    src="${CARD_CDN}/${slug}.png"
+    alt="${name}" title="${name}"
+    onerror="this.style.background='var(--bg3)';this.style.display='flex';this.title='${name}';this.src='data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22/>'">`;
+}
+
+function gameModeName(raw) {
+  const m = (raw || '').toLowerCase();
+  if (m.includes('pathoflegend') || m.includes('ranked')) return 'Path of Legends';
+  if (m.includes('grandchallenge') || m.includes('challenge')) return 'Challenge';
+  if (m.includes('friendly')) return 'Friendly';
+  if (m.includes('trail') || m.includes('training')) return 'Training';
+  if (m.includes('crazy')) return 'Crazy Arena';
+  if (m.includes('pvp') || m.includes('ladder')) return 'Ladder';
+  if (raw) return raw.replace(/([A-Z])/g, ' $1').replace(/[_]/g, ' ').trim();
+  return 'Ladder';
+}
+
+function timeAgo(isoString) {
+  const diff = Math.floor((Date.now() - new Date(isoString)) / 1000);
+  if (diff < 60)    return `${diff}s ago`;
+  if (diff < 3600)  return `${Math.floor(diff/60)}m ago`;
+  if (diff < 86400) return `${Math.floor(diff/3600)}h ago`;
+  const d = Math.floor(diff/86400);
+  return d === 1 ? 'yesterday' : `${d}d ago`;
+}
+
+function renderBattle(b) {
+  const playerDeck  = typeof b.player_deck  === 'string' ? JSON.parse(b.player_deck)  : b.player_deck;
+  const opponentDeck = typeof b.opponent_deck === 'string' ? JSON.parse(b.opponent_deck) : b.opponent_deck;
+
+  const isWin  = b.result === 'victory';
+  const isDraw = b.crowns_earned === b.crowns_lost;
+  const resultClass = isDraw ? 'bh-draw' : isWin ? 'bh-win' : 'bh-loss';
+  const resultLabel = isDraw ? 'DRAW' : isWin ? 'WIN' : 'LOSS';
+
+  const trophy = b.trophy_change;
+  const trophyHtml = trophy != null
+    ? `<div class="bh-trophy" style="color:${trophy >= 0 ? 'var(--green)':'var(--red)'}">
+        ${trophy >= 0 ? '+':''}${trophy} 🏆
+       </div>`
+    : '';
+
+  const modeLabel = gameModeName(b.game_mode);
+  const timeLabel = timeAgo(b.played_at);
+
+  const playerCards  = playerDeck.slice(0, 8).map(cardImg).join('');
+  const oppCards     = opponentDeck.slice(0, 8).map(cardImg).join('');
+
+  // encode for onclick
+  const playerDeckStr = JSON.stringify(playerDeck).replace(/'/g, '&#39;').replace(/"/g, '&quot;');
+  const oppDeckStr    = JSON.stringify(opponentDeck).replace(/'/g, '&#39;').replace(/"/g, '&quot;');
+
+  return `
+    <div class="bh-card">
+      <div class="bh-header">
+        <span class="bh-result-badge ${resultClass}">${resultLabel}</span>
+        <span class="bh-crowns">${b.crowns_earned} – ${b.crowns_lost}</span>
+        <span class="bh-mode">${modeLabel}</span>
+        <div class="bh-meta">
+          <div class="bh-time">${timeLabel}</div>
+          ${trophyHtml}
+        </div>
+        <button class="bh-analyze-btn"
+          onclick="analyzeFromHistory('${b.result}', ${b.player_trophies || 0}, '${playerDeckStr}', '${oppDeckStr}')">
+          🤖 AI Analyze
+        </button>
+      </div>
+      <div class="bh-decks">
+        <div class="bh-deck-row">
+          <span class="bh-deck-label" style="color:var(--gold)">YOU</span>
+          <div class="bh-cards">${playerCards}</div>
+        </div>
+        <div class="bh-vs">— VS —</div>
+        <div class="bh-deck-row">
+          <span class="bh-deck-label">OPP</span>
+          <div class="bh-cards">${oppCards}</div>
+        </div>
+      </div>
+    </div>`;
+}
+
+async function loadBattleHistory() {
+  if (!playerTag) { openTagModal(); return; }
+
+  const list = document.getElementById('battle-history-list');
+  // Show skeletons
+  list.innerHTML = Array(6).fill('<div class="bh-skeleton"></div>').join('');
+
+  try {
+    const r = await fetch(`${API}/battles/${encodeURIComponent(playerTag)}?limit=20`);
+    if (!r.ok) throw new Error('fetch failed');
+    const data = await r.json();
+    const battles = data.battles || [];
+
+    const sub = document.getElementById('history-subtitle');
+    if (sub) sub.textContent = `${battles.length} battles · ${playerTag}`;
+
+    if (!battles.length) {
+      list.innerHTML = '<div style="text-align:center;padding:40px;color:var(--text3)">No battles yet — click ↻ Refresh to sync</div>';
+      return;
+    }
+
+    list.innerHTML = battles.map(renderBattle).join('');
+  } catch {
+    list.innerHTML = '<div style="text-align:center;padding:40px;color:var(--red)">⚠ Failed to load battles. Is the backend running?</div>';
+  }
+}
+
+async function syncAndReloadHistory() {
+  if (!playerTag) { openTagModal(); return; }
+  await syncPlayer(playerTag);
+  await loadBattleHistory();
+}
+
+function analyzeFromHistory(result, trophies, playerDeckJson, oppDeckJson) {
+  try {
+    const playerDeck = JSON.parse(playerDeckJson.replace(/&quot;/g,'"').replace(/&#39;/g,"'"));
+    const oppDeck    = JSON.parse(oppDeckJson.replace(/&quot;/g,'"').replace(/&#39;/g,"'"));
+
+    document.getElementById('player-deck').value = playerDeck.join(', ');
+    document.getElementById('opp-deck').value    = oppDeck.join(', ');
+    document.getElementById('battle-result').value = result;
+    document.getElementById('battle-trophies').value = trophies;
+    document.getElementById('trophy-change').value = result === 'victory' ? 30 : -18;
+    document.getElementById('crowns-earned').value = result === 'victory' ? 2 : 1;
+    document.getElementById('crowns-lost').value   = result === 'victory' ? 1 : 2;
+
+    // Navigate to analyzer
+    document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+    document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+    document.getElementById('view-battles').classList.add('active');
+    document.querySelectorAll('.nav-item').forEach(n => {
+      if (n.textContent.includes('Battle Analyzer')) n.classList.add('active');
+    });
+
+    toast('Battle loaded → click AI Analyze');
+  } catch(e) {
+    console.error('analyzeFromHistory error', e);
   }
 }
 

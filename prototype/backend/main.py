@@ -573,6 +573,8 @@ async def sync_player(player_tag: str):
                     "duration_seconds": normalised["duration_sec"],
                     "trophy_change": normalised["trophy_change"],
                     "player_trophies": normalised["player_trophies"],
+                    "played_at": normalised["played_at"],
+                    "game_mode": normalised.get("game_mode", ""),
                 },
             )
             battles_added += 1

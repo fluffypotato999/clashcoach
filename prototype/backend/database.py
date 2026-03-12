@@ -47,6 +47,7 @@ async def init_db():
                 duration_sec    INTEGER DEFAULT 0,
                 trophy_change   INTEGER DEFAULT 0,
                 player_trophies INTEGER DEFAULT 0,
+                game_mode       TEXT DEFAULT "",
                 played_at       TEXT NOT NULL,
                 FOREIGN KEY (player_tag) REFERENCES users(player_tag)
             );
@@ -171,14 +172,15 @@ async def get_user(player_tag: str) -> dict | None:
 
 async def save_battle(battle_id: str, battle_data: dict) -> str:
     now = datetime.now(UTC).isoformat()
+    played_at = battle_data.get("played_at") or now
     async with get_db() as db:
         await db.execute(
             """
             INSERT OR IGNORE INTO battles
             (id, player_tag, player_deck, opponent_deck, result,
              crowns_earned, crowns_lost, duration_sec, trophy_change,
-             player_trophies, played_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             player_trophies, game_mode, played_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
             (
                 battle_id,
@@ -191,7 +193,8 @@ async def save_battle(battle_id: str, battle_data: dict) -> str:
                 battle_data.get("duration_seconds", 0),
                 battle_data.get("trophy_change", 0),
                 battle_data.get("player_trophies", 0),
-                now,
+                battle_data.get("game_mode", ""),
+                played_at,
             ),
         )
         await db.commit()
