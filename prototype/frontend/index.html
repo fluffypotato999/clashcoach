@@ -772,11 +772,21 @@
           </div>
 
           <!-- hidden fields still read by analyzeBattle() -->
-          <input type="hidden" id="battle-result"  value="defeat"/>
-          <input type="hidden" id="crowns-earned"  value="0"/>
-          <input type="hidden" id="crowns-lost"    value="0"/>
-          <input type="hidden" id="battle-duration" value="180"/>
-          <input type="hidden" id="trophy-change"  value="0"/>
+          <input type="hidden" id="battle-result"   value="defeat"/>
+          <input type="hidden" id="crowns-earned"   value="0"/>
+          <input type="hidden" id="crowns-lost"     value="0"/>
+          <input type="hidden" id="battle-duration"  value="180"/>
+          <input type="hidden" id="trophy-change"   value="0"/>
+          <input type="hidden" id="elixir-leaked"   value="0"/>
+          <input type="hidden" id="opp-elixir-leaked" value="0"/>
+          <input type="hidden" id="player-king-hp"  value="0"/>
+          <input type="hidden" id="player-princess-towers" value="2"/>
+          <input type="hidden" id="player-tower-damage" value="0"/>
+          <input type="hidden" id="opp-king-hp"     value="0"/>
+          <input type="hidden" id="opp-princess-towers" value="2"/>
+          <input type="hidden" id="opp-tower-damage" value="0"/>
+          <input type="hidden" id="player-card-levels" value="{}"/>
+          <input type="hidden" id="opp-card-levels"    value="{}"/>
 
           <button class="analyze-btn" id="analyze-btn" onclick="analyzeBattle()">
             🤖 Analyze with AI
@@ -1377,46 +1387,70 @@ async function analyzeBattle() {
   document.getElementById('report-content').style.display = 'none';
 
   const playerDeck = document.getElementById('player-deck').value.split(',').map(s => s.trim()).filter(Boolean);
-  const oppDeck = document.getElementById('opp-deck').value.split(',').map(s => s.trim()).filter(Boolean);
+  const oppDeck    = document.getElementById('opp-deck').value.split(',').map(s => s.trim()).filter(Boolean);
+
+  const safeFloat = id => parseFloat(document.getElementById(id)?.value) || 0;
+  const safeInt   = id => parseInt(document.getElementById(id)?.value)   || 0;
+  const safeJson  = id => { try { return JSON.parse(document.getElementById(id)?.value || '{}'); } catch { return {}; } };
 
   try {
     const r = await fetch(API + '/battles/analyze', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        player_tag: getTag(),
-        player_deck: playerDeck,
+        player_tag:    getTag(),
+        player_deck:   playerDeck,
         opponent_deck: oppDeck,
-        result: document.getElementById('battle-result').value,
-        crowns_earned: parseInt(document.getElementById('crowns-earned').value),
-        crowns_lost: parseInt(document.getElementById('crowns-lost').value),
-        duration_seconds: parseInt(document.getElementById('battle-duration').value),
-        trophy_change: parseInt(document.getElementById('trophy-change').value),
-        player_trophies: parseInt(document.getElementById('battle-trophies').value)
+        result:        document.getElementById('battle-result').value,
+        crowns_earned: safeInt('crowns-earned'),
+        crowns_lost:   safeInt('crowns-lost'),
+        duration_seconds: safeInt('battle-duration'),
+        trophy_change: safeInt('trophy-change'),
+        player_trophies: safeInt('battle-trophies'),
+        elixir_leaked:  safeFloat('elixir-leaked'),
+        opp_elixir_leaked: safeFloat('opp-elixir-leaked'),
+        player_king_hp: safeInt('player-king-hp'),
+        player_princess_towers_remaining: safeInt('player-princess-towers'),
+        player_tower_damage_taken: safeInt('player-tower-damage'),
+        opp_king_hp:    safeInt('opp-king-hp'),
+        opp_princess_towers_remaining: safeInt('opp-princess-towers'),
+        opp_tower_damage_taken: safeInt('opp-tower-damage'),
+        player_card_levels: safeJson('player-card-levels'),
+        opp_card_levels:    safeJson('opp-card-levels'),
       })
     });
 
     const data = await r.json();
-    const rep = data.report;
+    const rep   = data.report;
     const score = rep.performance_score || 0;
+    const effColor = {excellent:'var(--green)',good:'var(--green)',average:'var(--gold)',poor:'var(--red)'}[rep.elixir_efficiency_rating] || 'var(--text3)';
 
     const content = document.getElementById('report-content');
     content.innerHTML = `
       <div class="report-section bad">
-        <div class="report-section-label">⚠ BIGGEST MISTAKE</div>
-        <p>${rep.biggest_mistake}</p>
+        <div class="report-section-label">⚠ YOUR MISTAKES</div>
+        <p>${rep.player_mistakes}</p>
       </div>
       <div class="report-section good">
-        <div class="report-section-label">✓ BEST PLAY</div>
-        <p>${rep.best_play}</p>
+        <div class="report-section-label">✓ WHAT TO DO DIFFERENTLY</div>
+        <p>${rep.player_corrections}</p>
       </div>
-      <div class="report-section tip">
-        <div class="report-section-label">💡 FOCUS AREA</div>
-        <p>${rep.focus_area}</p>
+      <div class="report-section bad">
+        <div class="report-section-label">🎯 OPPONENT'S MISTAKES</div>
+        <p>${rep.opponent_mistakes}</p>
       </div>
+      <div class="report-section good">
+        <div class="report-section-label">⚡ HOW TO CAPITALIZE</div>
+        <p>${rep.how_to_capitalize}</p>
+      </div>
+      ${rep.elixir_verdict ? `
       <div class="report-section tip">
-        <div class="report-section-label">⚔ MATCHUP INSIGHT</div>
-        <p>${rep.key_matchup_insight}</p>
+        <div class="report-section-label">💧 ELIXIR VERDICT</div>
+        <p>${rep.elixir_verdict}</p>
+      </div>` : ''}
+      <div class="report-section tip">
+        <div class="report-section-label">💡 KEY MATCHUP TIP</div>
+        <p>${rep.key_tip}</p>
       </div>
       <div class="score-bar-wrap">
         <div class="score-label">
@@ -1428,7 +1462,8 @@ async function analyzeBattle() {
         </div>
       </div>
       <div style="font-size:11px;color:var(--text3);margin-top:4px">
-        Elixir efficiency: ${rep.elixir_efficiency_rating} · ${data.tokens_used} tokens · ${data.model}
+        Elixir efficiency: <span style="color:${effColor}">${rep.elixir_efficiency_rating}</span>
+        · ${data.tokens_used} tokens · ${data.model}
       </div>`;
 
     content.style.display = 'flex';
@@ -1641,9 +1676,11 @@ function renderBattle(b) {
   const playerCards = playerDeck.slice(0, 8).map((name, i) => cardImg(name, playerImgs[i] || '')).join('');
   const oppCards    = opponentDeck.slice(0, 8).map((name, i) => cardImg(name, oppImgs[i]   || '')).join('');
 
-  // encode for onclick
-  const playerDeckStr = JSON.stringify(playerDeck).replace(/'/g, '&#39;').replace(/"/g, '&quot;');
-  const oppDeckStr    = JSON.stringify(opponentDeck).replace(/'/g, '&#39;').replace(/"/g, '&quot;');
+  // Store full battle object on a global registry so the button can pass it
+  // without unsafe inline JSON encoding.
+  const battleKey = `bh_${b.id || Date.now()}_${Math.random().toString(36).slice(2)}`;
+  window._bhData = window._bhData || {};
+  window._bhData[battleKey] = b;
 
   return `
     <div class="bh-card ${cardEdgeClass}">
@@ -1677,7 +1714,7 @@ function renderBattle(b) {
 
         <div class="bh-footer">
           <button class="bh-analyze-btn"
-            onclick="analyzeFromHistory('${b.result}', ${b.player_trophies || 0}, '${playerDeckStr}', '${oppDeckStr}')">
+            onclick="analyzeFromHistory(window._bhData['${battleKey}'])">
             🤖 AI Analyze
           </button>
         </div>
@@ -1719,18 +1756,38 @@ async function syncAndReloadHistory() {
   await loadBattleHistory();
 }
 
-function analyzeFromHistory(result, trophies, playerDeckJson, oppDeckJson) {
+function analyzeFromHistory(b) {
   try {
-    const playerDeck = JSON.parse(playerDeckJson.replace(/&quot;/g,'"').replace(/&#39;/g,"'"));
-    const oppDeck    = JSON.parse(oppDeckJson.replace(/&quot;/g,'"').replace(/&#39;/g,"'"));
+    const playerDeck = typeof b.player_deck  === 'string' ? JSON.parse(b.player_deck)  : (b.player_deck  || []);
+    const oppDeck    = typeof b.opponent_deck === 'string' ? JSON.parse(b.opponent_deck) : (b.opponent_deck || []);
 
-    document.getElementById('player-deck').value = playerDeck.join(', ');
-    document.getElementById('opp-deck').value    = oppDeck.join(', ');
-    document.getElementById('battle-trophies').value = trophies;
+    const set = (id, val) => { const el = document.getElementById(id); if (el) el.value = val; };
+
+    set('player-deck',    playerDeck.join(', '));
+    set('opp-deck',       oppDeck.join(', '));
+    set('battle-result',  b.result || 'defeat');
+    set('battle-trophies', b.player_trophies || 0);
+    set('crowns-earned',  b.crowns_earned || 0);
+    set('crowns-lost',    b.crowns_lost   || 0);
+    set('trophy-change',  b.trophy_change || 0);
+    set('elixir-leaked',  b.elixir_leaked || 0);
+    set('opp-elixir-leaked', b.opp_elixir_leaked || 0);
+    set('player-king-hp', b.player_king_hp || 0);
+    set('player-princess-towers', b.player_princess_towers_remaining ?? 2);
+    set('player-tower-damage',    b.player_tower_damage_taken || 0);
+    set('opp-king-hp',    b.opp_king_hp || 0);
+    set('opp-princess-towers', b.opp_princess_towers_remaining ?? 2);
+    set('opp-tower-damage',    b.opp_tower_damage_taken || 0);
+    set('player-card-levels', JSON.stringify(
+      typeof b.player_card_levels === 'string' ? JSON.parse(b.player_card_levels) : (b.player_card_levels || {})
+    ));
+    set('opp-card-levels', JSON.stringify(
+      typeof b.opp_card_levels === 'string' ? JSON.parse(b.opp_card_levels) : (b.opp_card_levels || {})
+    ));
+
     refreshDeckPreview('player-deck', 'player-deck-preview');
     refreshDeckPreview('opp-deck', 'opp-deck-preview');
 
-    // Navigate to analyzer
     document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
     document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
     document.getElementById('view-battles').classList.add('active');
@@ -1739,7 +1796,7 @@ function analyzeFromHistory(result, trophies, playerDeckJson, oppDeckJson) {
     });
 
     toast('Battle loaded → click AI Analyze');
-  } catch(e) {
+  } catch (e) {
     console.error('analyzeFromHistory error', e);
   }
 }
