@@ -77,8 +77,8 @@ def _tower_damage_taken(entry: dict, max_king_hp: int = 9648, max_princess_hp: i
     We estimate max HP from Legendary Arena defaults and compute damage taken.
     Missing entries in princessTowersHitPoints mean the tower was destroyed.
     """
-    king_hp_left = entry.get("kingTowerHitPoints", max_king_hp)
-    princess_hps = entry.get("princessTowersHitPoints", [max_princess_hp, max_princess_hp])
+    king_hp_left = entry.get("kingTowerHitPoints") or max_king_hp
+    princess_hps = entry.get("princessTowersHitPoints") or [max_princess_hp, max_princess_hp]
 
     # Towers destroyed = 2 - len(princess_hps) (0, 1, or 2 entries remain)
     towers_destroyed = 2 - len(princess_hps)
