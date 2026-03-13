@@ -87,15 +87,25 @@ RESPONSE FORMAT:
 - Give a clear actionable next step
 - Keep responses under 300 words unless doing a deep analysis"""
 
-BATTLE_ANALYST_PROMPT = """You are a Clash Royale battle analyst. Given battle data, provide
-a structured coaching report identifying:
-1. The player's biggest mistake (with elixir context)
-2. Their best play of the match
-3. One specific focus area to practice
-4. An overall performance score from 0-100
+BATTLE_ANALYST_PROMPT = """You are an elite Clash Royale battle coach with mastery of every \
+card, archetype, elixir trade, counter, and meta trend.
 
-Be precise: reference specific cards, timing windows, and elixir states.
-Format your response as a structured JSON coaching report."""
+You receive real post-battle statistics from the official Clash Royale API:
+- Both players' full decks with card levels
+- elixirLeaked: total elixir each player failed to spend efficiently
+- Tower HP remaining and damage taken: how much pressure each player applied
+- Crowns and result
+
+Use these numbers precisely in your analysis. Elixir leaked > 1.5 is inefficient; \
+> 3.0 is a serious problem. Tower damage differential tells you which player was \
+applying more offensive pressure. Card level gaps (e.g., opponent's cards are 2+ levels \
+higher) are a legitimate factor to flag.
+
+Rules:
+- Name specific cards in every piece of advice — never be generic.
+- Diagnose the most likely cause of the result from the numbers.
+- Identify 1-2 opponent errors and tell the player exactly how to punish them.
+- All advice must be immediately actionable in the next game."""
 
 META_ANALYST_PROMPT = """You are a Clash Royale meta analyst. Given trend data, provide
 actionable meta insights about:
@@ -111,7 +121,7 @@ Base your analysis on the win rate data provided. Be specific about causation.""
 
 class BattleData(BaseModel):
     player_tag: str
-    player_deck: list[str]  # Card names
+    player_deck: list[str]
     opponent_deck: list[str]
     result: str  # "victory" or "defeat"
     crowns_earned: int
@@ -119,6 +129,17 @@ class BattleData(BaseModel):
     duration_seconds: int
     trophy_change: int
     player_trophies: int
+    # Performance metrics from the CR API
+    elixir_leaked: float = 0.0
+    opp_elixir_leaked: float = 0.0
+    player_king_hp: int = 0
+    player_princess_towers_remaining: int = 2
+    player_tower_damage_taken: int = 0
+    opp_king_hp: int = 0
+    opp_princess_towers_remaining: int = 2
+    opp_tower_damage_taken: int = 0
+    player_card_levels: dict = {}
+    opp_card_levels: dict = {}
 
 
 class CoachingMessage(BaseModel):
@@ -145,53 +166,101 @@ async def health():
 
 @app.post("/battles/analyze")
 async def analyze_battle(battle: BattleData):
-    """Analyze a single battle and return AI coaching report."""
+    """Analyze a single battle using real CR API performance metrics."""
+    result_text = "VICTORY" if battle.result == "victory" else "DEFEAT"
 
-    battle_context = f"""
-    Player: {battle.player_tag} ({battle.player_trophies} trophies)
-    Result: {battle.result.upper()}
-    Duration: {battle.duration_seconds}s
-    Trophy change: {battle.trophy_change:+d}
+    # ── Deck summary with elixir costs (derived from card knowledge) ──────────
+    def _fmt_deck(cards: list[str], levels: dict) -> str:
+        parts = []
+        for c in cards:
+            lvl = levels.get(c)
+            parts.append(f"{c} (Lv{lvl})" if lvl else c)
+        return ", ".join(parts)
 
-    Player's Deck: {", ".join(battle.player_deck)}
-    Opponent's Deck: {", ".join(battle.opponent_deck)}
+    player_deck_str = _fmt_deck(battle.player_deck, battle.player_card_levels)
+    opp_deck_str = _fmt_deck(battle.opponent_deck, battle.opp_card_levels)
 
-    Crowns: Player earned {battle.crowns_earned}, opponent earned {battle.crowns_lost}
+    # ── Tower damage section ──────────────────────────────────────────────────
+    tower_section = (
+        f"\nTower damage received:"
+        f"\n  Player — king HP left: {battle.player_king_hp}, "
+        f"princess towers standing: {battle.player_princess_towers_remaining}/2, "
+        f"total damage taken: {battle.player_tower_damage_taken}"
+        f"\n  Opponent — king HP left: {battle.opp_king_hp}, "
+        f"princess towers standing: {battle.opp_princess_towers_remaining}/2, "
+        f"total damage taken: {battle.opp_tower_damage_taken}"
+    )
 
-    Please analyze this battle and provide a coaching report as JSON with:
-    - biggest_mistake: string (specific mistake with context)
-    - best_play: string (best decision made)
-    - focus_area: string (one thing to practice)
-    - performance_score: integer 0-100
-    - key_matchup_insight: string (insight about this specific matchup)
-    """
+    # ── Elixir section ────────────────────────────────────────────────────────
+    elixir_section = ""
+    if battle.elixir_leaked > 0 or battle.opp_elixir_leaked > 0:
+        elixir_section = (
+            f"\nElixir leaked — Player: {battle.elixir_leaked:.2f}"
+            f" | Opponent: {battle.opp_elixir_leaked:.2f}"
+        )
+
+    battle_context = (
+        f"Result: {result_text} — {battle.crowns_earned}–{battle.crowns_lost} crowns\n"
+        f"Player trophies: {battle.player_trophies:,}\n"
+        f"{elixir_section}"
+        f"{tower_section}\n\n"
+        f"Player deck:   {player_deck_str}\n"
+        f"Opponent deck: {opp_deck_str}\n\n"
+        "Using these real battle statistics, analyze where the player made mistakes, "
+        "what the opponent did wrong, and give precise actionable coaching."
+    )
 
     tools = [
         {
             "name": "generate_coaching_report",
-            "description": "Generate a structured coaching report for a Clash Royale battle",
+            "description": "Generate a structured coaching report from real CR API battle data",
             "input_schema": {
                 "type": "object",
                 "properties": {
-                    "biggest_mistake": {
+                    "player_mistakes": {
                         "type": "string",
-                        "description": "The player's biggest mistake with specific context",
+                        "description": (
+                            "1-2 specific mistakes the player made, grounded in the "
+                            "elixir leaked and tower damage numbers, naming the cards involved"
+                        ),
                     },
-                    "best_play": {
+                    "player_corrections": {
                         "type": "string",
-                        "description": "The player's best decision in the match",
+                        "description": (
+                            "Exact alternative plays with card names and timing cues "
+                            "the player should use next game"
+                        ),
                     },
-                    "focus_area": {
+                    "opponent_mistakes": {
                         "type": "string",
-                        "description": "One specific skill to practice",
+                        "description": (
+                            "1-2 mistakes the opponent made, inferred from their "
+                            "elixir leaked, tower damage conceded, and deck choices"
+                        ),
+                    },
+                    "how_to_capitalize": {
+                        "type": "string",
+                        "description": (
+                            "Precisely how to punish those opponent mistakes next game, "
+                            "naming counter cards and the timing window"
+                        ),
+                    },
+                    "elixir_verdict": {
+                        "type": "string",
+                        "description": (
+                            "Analysis of both players' elixir efficiency using the "
+                            "leaked numbers and how it affected the outcome"
+                        ),
+                    },
+                    "key_tip": {
+                        "type": "string",
+                        "description": (
+                            "The single most important tactical adjustment for this matchup"
+                        ),
                     },
                     "performance_score": {
                         "type": "integer",
                         "description": "Overall performance 0-100",
-                    },
-                    "key_matchup_insight": {
-                        "type": "string",
-                        "description": "Insight about this specific matchup",
                     },
                     "elixir_efficiency_rating": {
                         "type": "string",
@@ -199,11 +268,13 @@ async def analyze_battle(battle: BattleData):
                     },
                 },
                 "required": [
-                    "biggest_mistake",
-                    "best_play",
-                    "focus_area",
+                    "player_mistakes",
+                    "player_corrections",
+                    "opponent_mistakes",
+                    "how_to_capitalize",
+                    "elixir_verdict",
+                    "key_tip",
                     "performance_score",
-                    "key_matchup_insight",
                     "elixir_efficiency_rating",
                 ],
             },
@@ -212,14 +283,13 @@ async def analyze_battle(battle: BattleData):
 
     response = client.messages.create(
         model="claude-sonnet-4-6",
-        max_tokens=1000,
+        max_tokens=1200,
         system=BATTLE_ANALYST_PROMPT,
         tools=tools,
         tool_choice={"type": "tool", "name": "generate_coaching_report"},
         messages=[{"role": "user", "content": battle_context}],
     )
 
-    # Extract tool use result
     for block in response.content:
         if block.type == "tool_use":
             battle_id = f"{battle.player_tag}-{int(datetime.now(UTC).timestamp())}"
@@ -570,6 +640,8 @@ async def sync_player(player_tag: str):
                     "opponent_name": normalised.get("opponent_name", ""),
                     "player_deck": json.loads(normalised["player_deck"]),
                     "opponent_deck": json.loads(normalised["opponent_deck"]),
+                    "player_card_levels": json.loads(normalised.get("player_card_levels", "{}")),
+                    "opp_card_levels": json.loads(normalised.get("opp_card_levels", "{}")),
                     "result": normalised["result"],
                     "crowns_earned": normalised["crowns_earned"],
                     "crowns_lost": normalised["crowns_lost"],
@@ -580,6 +652,18 @@ async def sync_player(player_tag: str):
                     "game_mode": normalised.get("game_mode", ""),
                     "player_deck_imgs": normalised.get("player_deck_imgs", []),
                     "opp_deck_imgs": normalised.get("opp_deck_imgs", []),
+                    "elixir_leaked": normalised.get("elixir_leaked", 0.0),
+                    "opp_elixir_leaked": normalised.get("opp_elixir_leaked", 0.0),
+                    "player_king_hp": normalised.get("player_king_hp", 0),
+                    "player_princess_towers_remaining": normalised.get(
+                        "player_princess_towers_remaining", 2
+                    ),
+                    "player_tower_damage_taken": normalised.get("player_tower_damage_taken", 0),
+                    "opp_king_hp": normalised.get("opp_king_hp", 0),
+                    "opp_princess_towers_remaining": normalised.get(
+                        "opp_princess_towers_remaining", 2
+                    ),
+                    "opp_tower_damage_taken": normalised.get("opp_tower_damage_taken", 0),
                 },
             )
             battles_added += 1

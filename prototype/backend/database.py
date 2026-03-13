@@ -53,6 +53,16 @@ async def init_db():
                 game_mode       TEXT DEFAULT "",
                 player_deck_imgs TEXT DEFAULT "[]",
                 opp_deck_imgs    TEXT DEFAULT "[]",
+                player_card_levels TEXT DEFAULT "{}",
+                opp_card_levels    TEXT DEFAULT "{}",
+                elixir_leaked              REAL DEFAULT 0.0,
+                opp_elixir_leaked          REAL DEFAULT 0.0,
+                player_king_hp             INTEGER DEFAULT 0,
+                player_princess_towers_remaining INTEGER DEFAULT 2,
+                player_tower_damage_taken  INTEGER DEFAULT 0,
+                opp_king_hp                INTEGER DEFAULT 0,
+                opp_princess_towers_remaining    INTEGER DEFAULT 2,
+                opp_tower_damage_taken     INTEGER DEFAULT 0,
                 played_at       TEXT NOT NULL,
                 FOREIGN KEY (player_tag) REFERENCES users(player_tag)
             );
@@ -149,6 +159,16 @@ async def init_db():
             ("player_name", "TEXT DEFAULT ''"),
             ("opponent_tag", "TEXT DEFAULT ''"),
             ("opponent_name", "TEXT DEFAULT ''"),
+            ("player_card_levels", "TEXT DEFAULT '{}'"),
+            ("opp_card_levels", "TEXT DEFAULT '{}'"),
+            ("elixir_leaked", "REAL DEFAULT 0.0"),
+            ("opp_elixir_leaked", "REAL DEFAULT 0.0"),
+            ("player_king_hp", "INTEGER DEFAULT 0"),
+            ("player_princess_towers_remaining", "INTEGER DEFAULT 2"),
+            ("player_tower_damage_taken", "INTEGER DEFAULT 0"),
+            ("opp_king_hp", "INTEGER DEFAULT 0"),
+            ("opp_princess_towers_remaining", "INTEGER DEFAULT 2"),
+            ("opp_tower_damage_taken", "INTEGER DEFAULT 0"),
         ]:
             try:
                 await db.execute(f"ALTER TABLE battles ADD COLUMN {col} {definition}")
@@ -198,8 +218,13 @@ async def save_battle(battle_id: str, battle_data: dict) -> str:
             (id, player_tag, player_name, opponent_tag, opponent_name,
              player_deck, opponent_deck, result,
              crowns_earned, crowns_lost, duration_sec, trophy_change,
-             player_trophies, game_mode, player_deck_imgs, opp_deck_imgs, played_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             player_trophies, game_mode, player_deck_imgs, opp_deck_imgs,
+             player_card_levels, opp_card_levels,
+             elixir_leaked, opp_elixir_leaked,
+             player_king_hp, player_princess_towers_remaining, player_tower_damage_taken,
+             opp_king_hp, opp_princess_towers_remaining, opp_tower_damage_taken,
+             played_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
             (
                 battle_id,
@@ -218,6 +243,16 @@ async def save_battle(battle_id: str, battle_data: dict) -> str:
                 battle_data.get("game_mode", ""),
                 json.dumps(battle_data.get("player_deck_imgs", [])),
                 json.dumps(battle_data.get("opp_deck_imgs", [])),
+                json.dumps(battle_data.get("player_card_levels", {})),
+                json.dumps(battle_data.get("opp_card_levels", {})),
+                battle_data.get("elixir_leaked", 0.0),
+                battle_data.get("opp_elixir_leaked", 0.0),
+                battle_data.get("player_king_hp", 0),
+                battle_data.get("player_princess_towers_remaining", 2),
+                battle_data.get("player_tower_damage_taken", 0),
+                battle_data.get("opp_king_hp", 0),
+                battle_data.get("opp_princess_towers_remaining", 2),
+                battle_data.get("opp_tower_damage_taken", 0),
                 played_at,
             ),
         )

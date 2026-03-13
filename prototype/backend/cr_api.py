@@ -64,6 +64,38 @@ def _extract_card_imgs(team_entry: dict) -> list[str]:
     return [c.get("iconUrls", {}).get("medium", "") for c in cards if c.get("name")]
 
 
+def _extract_card_levels(team_entry: dict) -> dict[str, int]:
+    """Return {card_name: level} for all cards in the entry."""
+    return {c["name"]: c.get("level", 1) for c in team_entry.get("cards", []) if c.get("name")}
+
+
+def _tower_damage_taken(entry: dict, max_king_hp: int = 9648, max_princess_hp: int = 6000) -> dict:
+    """
+    Derive tower damage from remaining HPs.
+
+    The CR API reports hit-points *remaining* after the battle, not damage dealt.
+    We estimate max HP from Legendary Arena defaults and compute damage taken.
+    Missing entries in princessTowersHitPoints mean the tower was destroyed.
+    """
+    king_hp_left = entry.get("kingTowerHitPoints", max_king_hp)
+    princess_hps = entry.get("princessTowersHitPoints", [max_princess_hp, max_princess_hp])
+
+    # Towers destroyed = 2 - len(princess_hps) (0, 1, or 2 entries remain)
+    towers_destroyed = 2 - len(princess_hps)
+    princess_damage = towers_destroyed * max_princess_hp + sum(
+        max_princess_hp - hp for hp in princess_hps
+    )
+    king_damage = max_king_hp - king_hp_left
+
+    return {
+        "king_hp_remaining": king_hp_left,
+        "king_damage_taken": king_damage,
+        "princess_towers_remaining": len(princess_hps),
+        "princess_damage_taken": princess_damage,
+        "total_damage_taken": king_damage + princess_damage,
+    }
+
+
 def _parse_battle_time(raw: str) -> str:
     """CR API returns '20260308T142500.000Z' — normalise to ISO 8601."""
     try:
@@ -120,6 +152,9 @@ def normalise_battle(raw: dict, player_tag: str) -> dict | None:
 
     battle_id = f"{player_tag}-{raw.get('battleTime', '')}".replace(":", "").replace(".", "")[:40]
 
+    player_tower_dmg = _tower_damage_taken(player_entry)
+    opp_tower_dmg = _tower_damage_taken(opp_entry)
+
     return {
         "id": battle_id,
         "player_tag": player_tag if player_tag.startswith("#") else f"#{player_tag}",
@@ -128,6 +163,8 @@ def normalise_battle(raw: dict, player_tag: str) -> dict | None:
         "opponent_name": opp_entry.get("name", ""),
         "player_deck": json.dumps(player_deck),
         "opponent_deck": json.dumps(opp_deck),
+        "player_card_levels": json.dumps(_extract_card_levels(player_entry)),
+        "opp_card_levels": json.dumps(_extract_card_levels(opp_entry)),
         "result": result,
         "crowns_earned": player_crowns,
         "crowns_lost": opp_crowns,
@@ -138,6 +175,15 @@ def normalise_battle(raw: dict, player_tag: str) -> dict | None:
         "game_mode": game_mode,
         "player_deck_imgs": player_imgs,
         "opp_deck_imgs": opp_imgs,
+        # Performance metrics from API
+        "elixir_leaked": player_entry.get("elixirLeaked", 0.0),
+        "opp_elixir_leaked": opp_entry.get("elixirLeaked", 0.0),
+        "player_king_hp": player_tower_dmg["king_hp_remaining"],
+        "player_princess_towers_remaining": player_tower_dmg["princess_towers_remaining"],
+        "player_tower_damage_taken": player_tower_dmg["total_damage_taken"],
+        "opp_king_hp": opp_tower_dmg["king_hp_remaining"],
+        "opp_princess_towers_remaining": opp_tower_dmg["princess_towers_remaining"],
+        "opp_tower_damage_taken": opp_tower_dmg["total_damage_taken"],
     }
 
 
