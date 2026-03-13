@@ -10,12 +10,14 @@ import uuid
 from collections.abc import AsyncGenerator
 from dataclasses import asdict
 from datetime import UTC, datetime
+from pathlib import Path
 
 import anthropic
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from analytics import compute_player_state
@@ -767,6 +769,22 @@ async def proxy_card_image(url: str = Query(default=""), name: str = Query(defau
         media_type="image/png",
         headers={"Cache-Control": "public, max-age=3600"},
     )
+
+
+# ─── Serve frontend at http://localhost:8000 ───────────────────────────────────
+# Mounting as catch-all so the API routes above always win.
+
+_FRONTEND_DIR = (Path(__file__).parent / ".." / "frontend").resolve()
+_INDEX = _FRONTEND_DIR / "index.html"
+
+
+@app.get("/")
+async def serve_frontend():
+    return FileResponse(_INDEX)
+
+
+if _FRONTEND_DIR.is_dir():
+    app.mount("/static", StaticFiles(directory=str(_FRONTEND_DIR)), name="static")
 
 
 if __name__ == "__main__":
