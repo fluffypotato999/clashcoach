@@ -123,6 +123,9 @@ def normalise_battle(raw: dict, player_tag: str) -> dict | None:
     return {
         "id": battle_id,
         "player_tag": player_tag if player_tag.startswith("#") else f"#{player_tag}",
+        "player_name": player_entry.get("name", ""),
+        "opponent_tag": opp_entry.get("tag", ""),
+        "opponent_name": opp_entry.get("name", ""),
         "player_deck": json.dumps(player_deck),
         "opponent_deck": json.dumps(opp_deck),
         "result": result,

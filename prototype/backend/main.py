@@ -565,6 +565,9 @@ async def sync_player(player_tag: str):
                 normalised["id"],
                 {
                     "player_tag": normalised["player_tag"],
+                    "player_name": normalised.get("player_name", ""),
+                    "opponent_tag": normalised.get("opponent_tag", ""),
+                    "opponent_name": normalised.get("opponent_name", ""),
                     "player_deck": json.loads(normalised["player_deck"]),
                     "opponent_deck": json.loads(normalised["opponent_deck"]),
                     "result": normalised["result"],

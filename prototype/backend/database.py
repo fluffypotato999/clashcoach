@@ -39,6 +39,9 @@ async def init_db():
             CREATE TABLE IF NOT EXISTS battles (
                 id              TEXT PRIMARY KEY,
                 player_tag      TEXT NOT NULL,
+                player_name     TEXT DEFAULT "",
+                opponent_tag    TEXT DEFAULT "",
+                opponent_name   TEXT DEFAULT "",
                 player_deck     TEXT NOT NULL,  -- JSON array
                 opponent_deck   TEXT NOT NULL,  -- JSON array
                 result          TEXT NOT NULL,
@@ -140,6 +143,19 @@ async def init_db():
             CREATE INDEX IF NOT EXISTS idx_trends_season  ON trend_snapshots(season);
         """)
         await db.commit()
+
+        # Migrations: add columns that may not exist in older DBs
+        for col, definition in [
+            ("player_name", "TEXT DEFAULT ''"),
+            ("opponent_tag", "TEXT DEFAULT ''"),
+            ("opponent_name", "TEXT DEFAULT ''"),
+        ]:
+            try:
+                await db.execute(f"ALTER TABLE battles ADD COLUMN {col} {definition}")
+                await db.commit()
+            except Exception:  # noqa: BLE001
+                pass  # column already exists
+
         print(f"✅ SQLite DB ready at {DB_PATH}")
 
 
@@ -179,14 +195,18 @@ async def save_battle(battle_id: str, battle_data: dict) -> str:
         await db.execute(
             """
             INSERT OR IGNORE INTO battles
-            (id, player_tag, player_deck, opponent_deck, result,
+            (id, player_tag, player_name, opponent_tag, opponent_name,
+             player_deck, opponent_deck, result,
              crowns_earned, crowns_lost, duration_sec, trophy_change,
              player_trophies, game_mode, player_deck_imgs, opp_deck_imgs, played_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
             (
                 battle_id,
                 battle_data["player_tag"],
+                battle_data.get("player_name", ""),
+                battle_data.get("opponent_tag", ""),
+                battle_data.get("opponent_name", ""),
                 json.dumps(battle_data["player_deck"]),
                 json.dumps(battle_data["opponent_deck"]),
                 battle_data["result"],
