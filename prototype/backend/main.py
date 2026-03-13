@@ -87,25 +87,35 @@ RESPONSE FORMAT:
 - Give a clear actionable next step
 - Keep responses under 300 words unless doing a deep analysis"""
 
-BATTLE_ANALYST_PROMPT = """You are an elite Clash Royale battle coach with mastery of every \
-card, archetype, elixir trade, counter, and meta trend.
+BATTLE_ANALYST_PROMPT = """You are an elite Clash Royale battle coach — world-class knowledge \
+of every card, archetype, counter, elixir trade, and placement pattern.
 
-You receive real post-battle statistics from the official Clash Royale API:
-- Both players' full decks with card levels
-- elixirLeaked: total elixir each player failed to spend efficiently
-- Tower HP remaining and damage taken: how much pressure each player applied
-- Crowns and result
+PRIMARY ANALYSIS METHOD — deck matchup reasoning:
+You receive both full decks with card levels. Your main job is to analyse the MATCHUP:
+1. Identify each deck's archetype and win condition (e.g. "Hog 2.6 cycle — win condition \
+is repeated cheap Hog pushes supported by Musketeer; must cycle cheap cards every ~7s")
+2. Map the critical counters: which of the player's cards stop the opponent's win condition \
+and vice versa (e.g. "Cannon + Ice Golem is the correct Hog answer — using Musketeer there \
+leaks 4 elixir every cycle")
+3. Identify timing windows specific to this matchup (e.g. "deploy Hog the moment they \
+commit Golem to back — forces split attention"; "never push into their Tornado + Baby Dragon \
+while at equal elixir")
+4. Spot deck weaknesses the opponent can exploit and how to protect against them
+5. If the player provided battle notes, use those as hard evidence of specific misplays
 
-Use these numbers precisely in your analysis. Elixir leaked > 1.5 is inefficient; \
-> 3.0 is a serious problem. Tower damage differential tells you which player was \
-applying more offensive pressure. Card level gaps (e.g., opponent's cards are 2+ levels \
-higher) are a legitimate factor to flag.
+SECONDARY SIGNAL — post-battle stats (use to SUPPORT reasoning, not replace it):
+- elixirLeaked > 1.5 = inefficient; > 3.0 = serious — flag which cards likely caused it
+- Tower damage differential — confirms which player had more offensive pressure
+- Crown score — 3-0 means overwhelming push was not stopped; 1-0 means defensive grind
 
-Rules:
-- Name specific cards in every piece of advice — never be generic.
-- Diagnose the most likely cause of the result from the numbers.
-- Identify 1-2 opponent errors and tell the player exactly how to punish them.
-- All advice must be immediately actionable in the next game."""
+Card level gaps (opponent 2+ levels higher) are a legitimate factor to mention.
+
+NON-NEGOTIABLE RULES:
+- Name specific cards in every sentence — never say "your win condition" without naming it
+- Give timing cues: "at double elixir", "on their push", "when they have 3 elixir", "at bridge"
+- Every correction must describe the EXACT card to play, WHERE (defence/bridge/back) and WHEN
+- Identify 1-2 opponent errors and tell the player the exact card + timing to punish them
+- Keep each field to 2-3 punchy sentences — no padding"""
 
 META_ANALYST_PROMPT = """You are a Clash Royale meta analyst. Given trend data, provide
 actionable meta insights about:
@@ -140,6 +150,7 @@ class BattleData(BaseModel):
     opp_tower_damage_taken: int = 0
     player_card_levels: dict = {}
     opp_card_levels: dict = {}
+    battle_notes: str = ""  # optional player description of key moments
 
 
 class CoachingMessage(BaseModel):
@@ -180,82 +191,89 @@ async def analyze_battle(battle: BattleData):
     player_deck_str = _fmt_deck(battle.player_deck, battle.player_card_levels)
     opp_deck_str = _fmt_deck(battle.opponent_deck, battle.opp_card_levels)
 
-    # ── Tower damage section ──────────────────────────────────────────────────
-    tower_section = (
-        f"\nTower damage received:"
-        f"\n  Player — king HP left: {battle.player_king_hp}, "
-        f"princess towers standing: {battle.player_princess_towers_remaining}/2, "
-        f"total damage taken: {battle.player_tower_damage_taken}"
-        f"\n  Opponent — king HP left: {battle.opp_king_hp}, "
-        f"princess towers standing: {battle.opp_princess_towers_remaining}/2, "
-        f"total damage taken: {battle.opp_tower_damage_taken}"
-    )
-
-    # ── Elixir section ────────────────────────────────────────────────────────
-    elixir_section = ""
+    # ── Supporting stats (secondary signal) ──────────────────────────────────
+    stats_lines = [
+        f"Result: {result_text} — {battle.crowns_earned}–{battle.crowns_lost} crowns",
+        f"Trophy range: {battle.player_trophies:,}",
+    ]
     if battle.elixir_leaked > 0 or battle.opp_elixir_leaked > 0:
-        elixir_section = (
-            f"\nElixir leaked — Player: {battle.elixir_leaked:.2f}"
-            f" | Opponent: {battle.opp_elixir_leaked:.2f}"
+        stats_lines.append(
+            f"Elixir leaked — player: {battle.elixir_leaked:.2f}"
+            f" | opponent: {battle.opp_elixir_leaked:.2f}"
+        )
+    if battle.player_tower_damage_taken or battle.opp_tower_damage_taken:
+        stats_lines.append(
+            f"Tower damage taken — player: {battle.player_tower_damage_taken}"
+            f" ({battle.player_princess_towers_remaining}/2 towers standing)"
+            f" | opponent: {battle.opp_tower_damage_taken}"
+            f" ({battle.opp_princess_towers_remaining}/2 towers standing)"
         )
 
+    notes_section = f"\nPlayer's battle notes: {battle.battle_notes}" if battle.battle_notes else ""
+
     battle_context = (
-        f"Result: {result_text} — {battle.crowns_earned}–{battle.crowns_lost} crowns\n"
-        f"Player trophies: {battle.player_trophies:,}\n"
-        f"{elixir_section}"
-        f"{tower_section}\n\n"
-        f"Player deck:   {player_deck_str}\n"
-        f"Opponent deck: {opp_deck_str}\n\n"
-        "Using these real battle statistics, analyze where the player made mistakes, "
-        "what the opponent did wrong, and give precise actionable coaching."
+        "\n".join(stats_lines)
+        + "\n\n"
+        + f"Player deck:   {player_deck_str}\n"
+        + f"Opponent deck: {opp_deck_str}"
+        + notes_section
+        + "\n\nAnalyse this matchup: identify each deck's win condition, the critical "
+        "card counters, the timing windows that decide the game, and what the player "
+        "should do differently. Use the stats as supporting evidence."
     )
 
     tools = [
         {
             "name": "generate_coaching_report",
-            "description": "Generate a structured coaching report from real CR API battle data",
+            "description": "Generate a structured coaching report based on deck matchup analysis",
             "input_schema": {
                 "type": "object",
                 "properties": {
+                    "matchup_summary": {
+                        "type": "string",
+                        "description": (
+                            "1-2 sentences: each deck's archetype/win-condition "
+                            "and the fundamental tension of this matchup "
+                            "(e.g. 'You run Hog 2.6 cycle vs their Golem beatdown — "
+                            "your win condition is cycling cheap Hog pushes before "
+                            "they build a lethal Golem push in double elixir')"
+                        ),
+                    },
                     "player_mistakes": {
                         "type": "string",
                         "description": (
-                            "1-2 specific mistakes the player made, grounded in the "
-                            "elixir leaked and tower damage numbers, naming the cards involved"
+                            "1-2 specific misplays: name the exact card, "
+                            "what was played instead of the correct counter, "
+                            "and the elixir/pressure cost of that error"
                         ),
                     },
                     "player_corrections": {
                         "type": "string",
                         "description": (
-                            "Exact alternative plays with card names and timing cues "
-                            "the player should use next game"
+                            "Exact corrections: card name + where to place it "
+                            "(bridge/back/defence) + when (at what elixir/game-state). "
+                            "Must be directly actionable next game."
                         ),
                     },
                     "opponent_mistakes": {
                         "type": "string",
                         "description": (
-                            "1-2 mistakes the opponent made, inferred from their "
-                            "elixir leaked, tower damage conceded, and deck choices"
+                            "1-2 mistakes the opponent made: sub-optimal card choices, "
+                            "bad timing, or misread counters — name the specific cards"
                         ),
                     },
                     "how_to_capitalize": {
                         "type": "string",
                         "description": (
-                            "Precisely how to punish those opponent mistakes next game, "
-                            "naming counter cards and the timing window"
-                        ),
-                    },
-                    "elixir_verdict": {
-                        "type": "string",
-                        "description": (
-                            "Analysis of both players' elixir efficiency using the "
-                            "leaked numbers and how it affected the outcome"
+                            "Exact card + timing window to punish each opponent error "
+                            "next time you face this matchup"
                         ),
                     },
                     "key_tip": {
                         "type": "string",
                         "description": (
-                            "The single most important tactical adjustment for this matchup"
+                            "The single most important placement or timing rule "
+                            "specific to this matchup — one sentence, names a card"
                         ),
                     },
                     "performance_score": {
@@ -268,11 +286,11 @@ async def analyze_battle(battle: BattleData):
                     },
                 },
                 "required": [
+                    "matchup_summary",
                     "player_mistakes",
                     "player_corrections",
                     "opponent_mistakes",
                     "how_to_capitalize",
-                    "elixir_verdict",
                     "key_tip",
                     "performance_score",
                     "elixir_efficiency_rating",
