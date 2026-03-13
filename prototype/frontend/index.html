@@ -120,7 +120,7 @@
       background: var(--bg2); border-radius: 10px;
       border: 1px solid var(--border); transition: border-color .15s;
       display: flex; flex-direction: row;
-      min-width: 700px;               /* always wide enough for 8×58px cards */
+      min-width: 760px;               /* always wide enough for 8×70px cards */
     }
     .bh-card:hover { border-color: #3a3a55; }
 
@@ -168,7 +168,7 @@
       padding: 10px 14px; gap: 6px;
     }
 
-    .bh-deck-block { display: flex; flex-direction: column; gap: 3px; }
+    .bh-deck-block { display: flex; flex-direction: column; gap: 3px; align-items: center; }
     .bh-player-label {
       font-size: 10px; font-weight: 600; letter-spacing: .4px;
       display: flex; align-items: center; gap: 6px;
@@ -178,10 +178,11 @@
     .bh-player-trophies { font-size: 10px; color: var(--text3); font-weight: 400; }
 
     .bh-cards {
-      display: flex; gap: 4px; flex-wrap: nowrap; flex-shrink: 0;
+      display: flex; gap: 5px; flex-wrap: nowrap; flex-shrink: 0;
+      justify-content: center;
     }
     .bh-card-img {
-      width: 58px; height: 72px; border-radius: 6px; object-fit: cover;
+      width: 70px; height: 88px; border-radius: 7px; object-fit: cover;
       background: var(--bg3); flex-shrink: 0;
       border: 1px solid rgba(255,255,255,.10);
       transition: transform .15s;
@@ -358,27 +359,20 @@
 
     /* Deck image preview in Battle Analyzer */
     .deck-preview {
-      display: flex; gap: 4px; flex-wrap: nowrap;
-      padding: 8px 0 6px; min-height: 66px; align-items: flex-end;
+      display: flex; gap: 5px; flex-wrap: nowrap;
+      padding: 10px 0 8px; min-height: 96px; align-items: flex-end;
     }
     .deck-preview-img {
-      width: 46px; height: 57px; border-radius: 6px; object-fit: cover;
+      width: 64px; height: 80px; border-radius: 7px; object-fit: cover;
       background: var(--bg3); flex-shrink: 0;
       border: 1px solid rgba(255,255,255,.1);
       transition: transform .15s;
     }
     .deck-preview-img:hover { transform: scale(1.15); z-index: 10; position: relative; }
     .deck-preview-slot {
-      width: 46px; height: 57px; border-radius: 6px; flex-shrink: 0;
+      width: 64px; height: 80px; border-radius: 7px; flex-shrink: 0;
       background: var(--bg3); border: 1px dashed var(--border);
     }
-    .deck-text-input {
-      width: 100%; background: var(--bg3); border: 1px solid var(--border);
-      border-radius: 8px; padding: 7px 12px; color: var(--text3);
-      font-size: 11px; outline: none; font-family: inherit;
-      transition: border-color .15s; margin-top: 4px;
-    }
-    .deck-text-input:focus { border-color: var(--gold); color: var(--text); }
 
     .analyze-btn {
       width: 100%; padding: 12px; background: var(--gold); color: #000;
@@ -761,19 +755,15 @@
           <div class="form-group">
             <label>YOUR DECK</label>
             <div class="deck-preview" id="player-deck-preview"></div>
-            <input class="deck-text-input" type="text" id="player-deck"
-              placeholder="Hog Rider, Skeletons, Cannon, Fireball, Ice Golem, Musketeer, Arrows, Balloon"
-              value="Hog Rider, Skeletons, Cannon, Fireball, Ice Golem, Musketeer, Arrows, Balloon"
-              oninput="refreshDeckPreview('player-deck','player-deck-preview')"/>
+            <input type="hidden" id="player-deck"
+              value="Hog Rider, Skeletons, Cannon, Fireball, Ice Golem, Musketeer, Arrows, Balloon"/>
           </div>
 
           <div class="form-group">
             <label>OPPONENT'S DECK</label>
             <div class="deck-preview" id="opp-deck-preview"></div>
-            <input class="deck-text-input" type="text" id="opp-deck"
-              placeholder="Golem, Night Witch, Baby Dragon, Tornado, Lightning, Mega Minion, Lava Hound, Balloon"
-              value="Golem, Night Witch, Baby Dragon, Tornado, Lightning, Mega Minion, Lava Hound, Balloon"
-              oninput="refreshDeckPreview('opp-deck','opp-deck-preview')"/>
+            <input type="hidden" id="opp-deck"
+              value="Golem, Night Witch, Baby Dragon, Tornado, Lightning, Mega Minion, Lava Hound, Balloon"/>
           </div>
 
           <div class="form-group" style="max-width:160px">
