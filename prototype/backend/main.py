@@ -779,7 +779,7 @@ async def proxy_card_image(url: str = Query(default=""), name: str = Query(defau
     return Response(
         content=transparent_png,
         media_type="image/png",
-        headers={"Cache-Control": "public, max-age=3600"},
+        headers={"Cache-Control": "no-store"},
     )
 
 
