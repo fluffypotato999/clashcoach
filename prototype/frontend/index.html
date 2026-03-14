@@ -840,27 +840,15 @@
             <label>8 CARDS (comma separated)</label>
             <input type="text" id="deck-cards" placeholder="Loading most recent deck…"/>
           </div>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-            <div class="form-group">
-              <label>GAME MODE</label>
-              <select id="deck-gamemode">
-                <option value="path_of_legends">Path of Legends</option>
-                <option value="trophy_road">Trophy Road</option>
-                <option value="grand_challenge">Grand Challenge</option>
-                <option value="classic_challenge">Classic Challenge</option>
-                <option value="friendly">Friendly Battle</option>
-              </select>
-            </div>
-            <div class="form-group">
-              <label>PLAYSTYLE</label>
-              <select id="deck-playstyle">
-                <option value="aggressive">Aggressive</option>
-                <option value="defensive">Defensive / Control</option>
-                <option value="cycle">Fast Cycle</option>
-                <option value="beatdown">Beatdown</option>
-                <option value="unknown">Not sure</option>
-              </select>
-            </div>
+          <div class="form-group">
+            <label>GAME MODE</label>
+            <select id="deck-gamemode">
+              <option value="path_of_legends">Path of Legends</option>
+              <option value="trophy_road">Trophy Road</option>
+              <option value="grand_challenge">Grand Challenge</option>
+              <option value="classic_challenge">Classic Challenge</option>
+              <option value="friendly">Friendly Battle</option>
+            </select>
           </div>
           <button class="analyze-btn" id="deck-btn" onclick="analyzeDeck()">
             🃏 Analyze Deck
@@ -1647,31 +1635,113 @@ async function loadDeckLabDeck() {
 }
 
 async function analyzeDeck() {
-  const btn = document.getElementById('deck-btn');
+  const btn     = document.getElementById('deck-btn');
+  const empty   = document.getElementById('deck-empty');
+  const content = document.getElementById('deck-content');
   btn.disabled = true;
-  btn.textContent = '⏳ Analyzing...';
-  document.getElementById('deck-empty').style.display = 'none';
+  btn.textContent = '⏳ Analyzing…';
+  empty.style.display = 'none';
+  content.style.display = 'none';
 
   const cards    = document.getElementById('deck-cards').value.split(',').map(s => s.trim()).filter(Boolean);
   const gameMode = document.getElementById('deck-gamemode').value;
-  const playstyle = document.getElementById('deck-playstyle').value;
+
+  if (cards.length < 2) {
+    empty.textContent = '⚠ Enter at least 2 cards to analyze.';
+    empty.style.display = 'block';
+    btn.disabled = false;
+    btn.textContent = '🃏 Analyze Deck';
+    return;
+  }
+
+  const params = new URLSearchParams({ game_mode: gameMode });
+  if (playerTag) params.set('player_tag', playerTag);
 
   try {
-    const r = await fetch(
-      `${API}/decks/analyze?game_mode=${encodeURIComponent(gameMode)}&playstyle=${encodeURIComponent(playstyle)}`,
-      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cards) }
-    );
+    const r = await fetch(`${API}/decks/analyze?${params}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(cards),
+    });
     const data = await r.json();
+    if (!r.ok) {
+      empty.textContent = `⚠ ${data?.detail || 'Analysis failed.'}`;
+      empty.style.display = 'block';
+      btn.disabled = false;
+      btn.textContent = '🃏 Analyze Deck';
+      return;
+    }
 
-    const content = document.getElementById('deck-content');
+    const rep   = data.report;
+    const score = rep.deck_score;
+    const scoreColor = score >= 8 ? 'var(--green)' : score >= 6 ? 'var(--gold)' : 'var(--red)';
+    const scorePct   = score * 10;
+
+    const subsHtml = rep.substitutions?.length
+      ? rep.substitutions.map(s => `
+          <div style="background:var(--bg4);border-radius:6px;padding:10px 12px;margin-top:6px">
+            <div style="font-size:12px;font-weight:700;margin-bottom:4px">
+              <span style="color:var(--red)">− ${s.remove}</span>
+              <span style="color:var(--text3);margin:0 6px">→</span>
+              <span style="color:var(--green)">+ ${s.add}</span>
+            </div>
+            <div style="font-size:12px;color:var(--text2)">${s.reason}</div>
+          </div>`).join('')
+      : '<div style="font-size:12px;color:var(--green);margin-top:6px">✓ No substitutions needed — this deck is near-optimal.</div>';
+
     content.innerHTML = `
-      <div style="background:var(--bg3);border-left:3px solid var(--gold);border-radius:8px;padding:14px;font-size:13.5px;color:var(--text2);line-height:1.65;white-space:pre-wrap">${data.analysis}</div>
-      <div style="font-size:11px;color:var(--text3);margin-top:6px">${data.tokens_used} tokens used</div>`;
-    content.style.display = 'block';
+      <div class="score-bar-wrap">
+        <div class="score-label">
+          <span style="color:var(--text3);font-size:11px;letter-spacing:.6px">DECK SCORE</span>
+          <span style="font-size:18px;font-weight:800;color:${scoreColor}">${score}<span style="font-size:12px;color:var(--text3)">/10</span></span>
+        </div>
+        <div class="score-bar-bg">
+          <div class="score-bar-fill" style="width:${scorePct}%;background:${scoreColor}"></div>
+        </div>
+        <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--text3);margin-top:4px">
+          <span>${rep.archetype}</span>
+          <span>Avg elixir: ${rep.avg_elixir}</span>
+        </div>
+      </div>
+
+      <div class="report-section tip">
+        <div class="report-section-label">🏆 WIN CONDITION</div>
+        <p>${rep.win_condition}</p>
+      </div>
+
+      <div class="report-section" style="border-left-color:var(--text3)">
+        <div class="report-section-label" style="color:var(--text3)">📊 META STANDING</div>
+        <p>${rep.meta_standing}</p>
+      </div>
+
+      <div class="report-section good">
+        <div class="report-section-label">✓ STRENGTHS</div>
+        <ul style="margin:0;padding-left:16px;font-size:13px;color:var(--text2);line-height:1.7">
+          ${rep.strengths.map(s => `<li>${s}</li>`).join('')}
+        </ul>
+      </div>
+
+      <div class="report-section bad">
+        <div class="report-section-label">⚠ WEAKNESSES</div>
+        <ul style="margin:0;padding-left:16px;font-size:13px;color:var(--text2);line-height:1.7">
+          ${rep.weaknesses.map(w => `<li>${w}</li>`).join('')}
+        </ul>
+      </div>
+
+      <div class="report-section tip">
+        <div class="report-section-label">🔄 SUBSTITUTION SUGGESTIONS</div>
+        ${subsHtml}
+      </div>
+
+      <div style="font-size:11px;color:var(--text3);margin-top:2px">${data.tokens_used} tokens · ${data.model}</div>`;
+
+    content.style.display = 'flex';
+    content.style.flexDirection = 'column';
+    content.style.gap = '10px';
 
   } catch {
-    document.getElementById('deck-empty').textContent = '⚠ Analysis failed. Check backend is running.';
-    document.getElementById('deck-empty').style.display = 'block';
+    empty.textContent = '⚠ Analysis failed. Check backend is running.';
+    empty.style.display = 'block';
   }
 
   btn.disabled = false;

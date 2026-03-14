@@ -575,44 +575,190 @@ GAME_MODE_LABELS = {
     "friendly": "Friendly Battle",
 }
 
+DECK_ANALYST_PROMPT = """You are an elite Clash Royale deck analyst with encyclopedic knowledge \
+of every card, archetype, win rate pattern, and meta trend.
+
+You will receive a deck submitted for a specific game mode, plus optional context derived from \
+the player's own battle history (per-card win rates and the most common opposing cards they face).
+
+Your analysis must:
+- Identify the archetype and compare it to high-performing decks in the same niche
+- Reference real deck archetypes and usage patterns: e.g. Hog 2.6 averages ~3.3 elixir and \
+  runs at ~61% win rate in PoL; Golem beatdown averages ~4.8 elixir with a lower ladder win \
+  rate but higher ceiling at challenges
+- Score the deck 1–10 for the given mode: 10 = tournament-proven tier-1, 9 = strong viable, \
+  7–8 = solid with minor issues, 5–6 = playable but suboptimal, 1–4 = major structural flaws
+- Substitution suggestions MUST name specific real cards, explain elixir cost impact, and \
+  reference the meta reason (e.g. "Lightning is currently run over Fireball in Golem lists \
+  because it removes Musketeer + Cannon in one spell")
+- Be brutally honest — a score of 10 should be rare"""
+
+DECK_ANALYSIS_TOOL = {
+    "name": "generate_deck_report",
+    "description": "Generate a structured deck analysis report",
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "deck_score": {
+                "type": "integer",
+                "description": "Overall deck quality 1–10 for the given game mode",
+            },
+            "archetype": {
+                "type": "string",
+                "description": "Deck archetype name, e.g. 'Hog 2.6 Cycle', 'Golem Beatdown'",
+            },
+            "avg_elixir": {
+                "type": "number",
+                "description": "Average elixir cost of the 8 cards (1 decimal place)",
+            },
+            "win_condition": {
+                "type": "string",
+                "description": "How this deck wins — name the specific win condition card(s) "
+                "and the support package that enables it",
+            },
+            "meta_standing": {
+                "type": "string",
+                "description": "How this deck compares to popular/high-win-rate decks in the "
+                "given mode. Reference actual meta archetypes and usage patterns.",
+            },
+            "strengths": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": "Exactly 3 specific strengths — name cards in every point",
+            },
+            "weaknesses": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": "Exactly 3 specific weaknesses or counters — name the countering "
+                "cards and which popular archetypes run them",
+            },
+            "substitutions": {
+                "type": "array",
+                "description": "1–3 card swaps to improve the deck. Empty array if score >= 9.",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "remove": {"type": "string", "description": "Card to remove"},
+                        "add": {"type": "string", "description": "Card to add instead"},
+                        "reason": {
+                            "type": "string",
+                            "description": "Why this swap improves the deck — reference "
+                            "meta context, elixir cost, and synergy impact",
+                        },
+                    },
+                    "required": ["remove", "add", "reason"],
+                },
+            },
+        },
+        "required": [
+            "deck_score",
+            "archetype",
+            "avg_elixir",
+            "win_condition",
+            "meta_standing",
+            "strengths",
+            "weaknesses",
+            "substitutions",
+        ],
+    },
+}
+
+MIN_BATTLES_FOR_STATS = 3  # minimum sample size to include per-card stats
+
+
+def _build_card_meta_context(battles: list[dict], deck: list[str]) -> str:
+    """
+    Derive per-card win rates and opponent threat frequency from stored battle history.
+    Returns a formatted context string to include in the Claude prompt.
+    """
+    card_wins: dict[str, int] = {}
+    card_totals: dict[str, int] = {}
+    opp_card_counts: dict[str, int] = {}
+
+    for b in battles:
+        raw_deck = b.get("player_deck", [])
+        player_cards = json.loads(raw_deck) if isinstance(raw_deck, str) else raw_deck
+        raw_opp = b.get("opponent_deck", [])
+        opp_cards = json.loads(raw_opp) if isinstance(raw_opp, str) else raw_opp
+        won = b.get("result") == "victory"
+
+        for card in player_cards:
+            card_totals[card] = card_totals.get(card, 0) + 1
+            if won:
+                card_wins[card] = card_wins.get(card, 0) + 1
+        for card in opp_cards:
+            opp_card_counts[card] = opp_card_counts.get(card, 0) + 1
+
+    deck_stats = []
+    for card in deck:
+        total = card_totals.get(card, 0)
+        if total >= MIN_BATTLES_FOR_STATS:
+            wins = card_wins.get(card, 0)
+            wr = round(wins / total * 100)
+            deck_stats.append(f"{card}: {wr}% win rate ({total} battles)")
+
+    top_threats = sorted(opp_card_counts.items(), key=lambda x: -x[1])[:8]
+    threat_str = ", ".join(f"{c} ({n}×)" for c, n in top_threats)
+
+    lines = []
+    if deck_stats:
+        lines.append("Player's per-card win rates from battle history:")
+        lines.extend(f"  {s}" for s in deck_stats)
+    if threat_str:
+        lines.append(f"Most common opponent cards: {threat_str}")
+    return "\n".join(lines)
+
 
 @app.post("/decks/analyze")
 async def analyze_deck(
     deck: list[str],
     game_mode: str = "path_of_legends",
-    playstyle: str = "unknown",
+    player_tag: str = "",
 ):
-    """Analyze a deck and suggest improvements."""
+    """Analyze a deck using meta knowledge + player battle history context."""
     mode_label = GAME_MODE_LABELS.get(game_mode, game_mode.replace("_", " ").title())
 
-    prompt = f"""
-    Analyze this Clash Royale deck for a {playstyle} playstyle player competing in {mode_label}:
+    # Pull battle history context when player_tag is provided
+    meta_context = ""
+    if player_tag:
+        tag = player_tag if player_tag.startswith("#") else f"#{player_tag}"
+        battles = await get_recent_battles(tag, limit=100)
+        meta_context = _build_card_meta_context(battles, deck)
 
-    Deck: {", ".join(deck)}
+    context_section = f"\n\nPlayer battle history context:\n{meta_context}" if meta_context else ""
 
-    Provide:
-    1. Deck archetype and description
-    2. Average elixir cost
-    3. Top 3 strengths of this deck
-    4. Top 3 weaknesses / cards that counter this deck
-    5. One card swap suggestion that would improve the deck
-    6. Win condition summary
-    7. Overall deck rating (1-10) for the current meta
-    """
-
-    response = client.messages.create(
-        model="claude-sonnet-4-6",
-        max_tokens=600,
-        system=CR_EXPERT_BASE,
-        messages=[{"role": "user", "content": prompt}],
+    prompt = (
+        f"Analyze this Clash Royale deck for {mode_label}:\n\n"
+        f"Deck: {', '.join(deck)}"
+        f"{context_section}"
     )
 
-    return {
-        "status": "success",
-        "deck": deck,
-        "analysis": response.content[0].text,
-        "tokens_used": response.usage.input_tokens + response.usage.output_tokens,
-    }
+    try:
+        response = client.messages.create(
+            model="claude-sonnet-4-6",
+            max_tokens=1200,
+            system=DECK_ANALYST_PROMPT,
+            tools=[DECK_ANALYSIS_TOOL],
+            tool_choice={"type": "tool", "name": "generate_deck_report"},
+            messages=[{"role": "user", "content": prompt}],
+        )
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=502, detail=f"Claude API error: {exc}") from exc
+
+    for block in response.content:
+        if block.type == "tool_use":
+            report = block.input
+            report["deck_score"] = max(1, min(10, int(report["deck_score"])))
+            tokens = response.usage.input_tokens + response.usage.output_tokens
+            return {
+                "status": "success",
+                "deck": deck,
+                "report": report,
+                "tokens_used": tokens,
+                "model": response.model,
+            }
+
+    raise HTTPException(status_code=500, detail="Failed to generate deck report")
 
 
 @app.get("/gdpr/export/{player_tag}")
