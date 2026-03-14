@@ -1537,6 +1537,14 @@ async function previewMatchup() {
       body: JSON.stringify({ player_deck: playerDeck, opp_deck: oppDeck }),
     });
     const data = await r.json();
+    if (!r.ok) {
+      const detail = data?.detail || `HTTP ${r.status}`;
+      reportEmpty.textContent = `⚠ ${detail}`;
+      reportEmpty.style.display = 'block';
+      btn.disabled = false;
+      btn.textContent = '🔮 Preview Matchup';
+      return;
+    }
     const rep  = data.preview;
 
     const youPct = rep.player_win_pct;
@@ -1599,8 +1607,13 @@ async function previewMatchup() {
     reportContent.style.flexDirection = 'column';
     reportContent.style.gap = '10px';
 
-  } catch {
-    reportEmpty.textContent = '⚠ Analysis failed. Check backend is running.';
+  } catch (err) {
+    let msg = '⚠ Analysis failed. Check backend is running.';
+    try {
+      const errData = await err?.response?.json?.();
+      if (errData?.detail) msg = `⚠ ${errData.detail}`;
+    } catch { /* ignore */ }
+    reportEmpty.textContent = msg;
     reportEmpty.style.display = 'block';
   }
 

@@ -540,14 +540,17 @@ async def preview_matchup(req: MatchupRequest):
         }
     ]
 
-    response = client.messages.create(
-        model="claude-sonnet-4-6",
-        max_tokens=1600,
-        system=MATCHUP_PREVIEW_PROMPT,
-        tools=tools,
-        tool_choice={"type": "tool", "name": "generate_matchup_preview"},
-        messages=[{"role": "user", "content": deck_context}],
-    )
+    try:
+        response = client.messages.create(
+            model="claude-sonnet-4-6",
+            max_tokens=1600,
+            system=MATCHUP_PREVIEW_PROMPT,
+            tools=tools,
+            tool_choice={"type": "tool", "name": "generate_matchup_preview"},
+            messages=[{"role": "user", "content": deck_context}],
+        )
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=502, detail=f"Claude API error: {exc}") from exc
 
     for block in response.content:
         if block.type == "tool_use":
