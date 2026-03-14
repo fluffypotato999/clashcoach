@@ -181,13 +181,26 @@
       display: flex; gap: 5px; flex-wrap: nowrap; flex-shrink: 0;
       justify-content: center;
     }
+    .bh-card-wrap { position: relative; display: inline-block; flex-shrink: 0; }
+    .bh-card-wrap:hover { z-index: 10; }
     .bh-card-img {
       width: 70px; height: 88px; border-radius: 7px; object-fit: cover;
-      background: var(--bg3); flex-shrink: 0;
+      background: var(--bg3); display: block;
       border: 1px solid rgba(255,255,255,.10);
       transition: transform .15s;
     }
-    .bh-card-img:hover { transform: scale(1.18); z-index: 10; position: relative; }
+    .bh-card-wrap:hover .bh-card-img { transform: scale(1.18); }
+
+    /* Champion (hero) card indicator */
+    .bh-card-wrap.is-champion .bh-card-img {
+      border-color: var(--gold);
+      box-shadow: 0 0 7px rgba(245,166,35,.55);
+    }
+    .bh-champion-badge {
+      position: absolute; bottom: 3px; right: 3px;
+      font-size: 11px; line-height: 1; pointer-events: none;
+      text-shadow: 0 1px 3px rgba(0,0,0,.9);
+    }
 
     /* Divider between the two decks */
     .bh-vs-divider {
@@ -1631,11 +1644,21 @@ function proxiedCardUrl(directUrl, name) {
   return `${API}/card-img?name=${encodeURIComponent(name)}`;
 }
 
+const CHAMPION_CARDS = new Set([
+  'Archer Queen', 'Golden Knight', 'Skeleton King',
+  'Mighty Miner', 'Monk', 'Little Prince',
+]);
+
 function cardImg(name, directUrl) {
   const src = proxiedCardUrl(directUrl || '', name);
   const safe = name.replace(/'/g, '&#39;');
-  return `<img class="bh-card-img" src="${src}" alt="${safe}" title="${safe}"
-    onerror="this.src='${API}/card-img?name=${encodeURIComponent(name)}'">`;
+  const isChampion = CHAMPION_CARDS.has(name);
+  const badge = isChampion ? '<span class="bh-champion-badge">♛</span>' : '';
+  return `<div class="bh-card-wrap${isChampion ? ' is-champion' : ''}">` +
+    `<img class="bh-card-img" src="${src}" alt="${safe}" title="${safe}"` +
+    ` onerror="this.src='${API}/card-img?name=${encodeURIComponent(name)}'">` +
+    badge +
+    `</div>`;
 }
 
 function gameModeName(raw) {
@@ -1681,6 +1704,7 @@ function renderBattle(b) {
   const playerName = b.player_name || playerTag || 'You';
   const oppName    = b.opponent_name || b.opponent_tag || 'Opponent';
   const playerTrophyBadge = b.player_trophies ? `<span class="bh-player-trophies">${b.player_trophies.toLocaleString()} 🏆</span>` : '';
+  const oppTrophyBadge    = b.opponent_trophies ? `<span class="bh-player-trophies">${b.opponent_trophies.toLocaleString()} 🏆</span>` : '';
 
   const playerCards = playerDeck.slice(0, 8).map((name, i) => cardImg(name, playerImgs[i] || '')).join('');
   const oppCards    = opponentDeck.slice(0, 8).map((name, i) => cardImg(name, oppImgs[i]   || '')).join('');
@@ -1717,7 +1741,7 @@ function renderBattle(b) {
         <div class="bh-vs-divider"><span class="bh-vs-text">VS</span></div>
 
         <div class="bh-deck-block">
-          <div class="bh-player-label opp">${oppName}</div>
+          <div class="bh-player-label opp">${oppName} ${oppTrophyBadge}</div>
           <div class="bh-cards">${oppCards}</div>
         </div>
 

@@ -63,6 +63,7 @@ async def init_db():
                 opp_king_hp                INTEGER DEFAULT 0,
                 opp_princess_towers_remaining    INTEGER DEFAULT 2,
                 opp_tower_damage_taken     INTEGER DEFAULT 0,
+                opponent_trophies          INTEGER DEFAULT 0,
                 played_at       TEXT NOT NULL,
                 FOREIGN KEY (player_tag) REFERENCES users(player_tag)
             );
@@ -169,6 +170,7 @@ async def init_db():
             ("opp_king_hp", "INTEGER DEFAULT 0"),
             ("opp_princess_towers_remaining", "INTEGER DEFAULT 2"),
             ("opp_tower_damage_taken", "INTEGER DEFAULT 0"),
+            ("opponent_trophies", "INTEGER DEFAULT 0"),
         ]:
             try:
                 await db.execute(f"ALTER TABLE battles ADD COLUMN {col} {definition}")
@@ -223,8 +225,8 @@ async def save_battle(battle_id: str, battle_data: dict) -> str:
              elixir_leaked, opp_elixir_leaked,
              player_king_hp, player_princess_towers_remaining, player_tower_damage_taken,
              opp_king_hp, opp_princess_towers_remaining, opp_tower_damage_taken,
-             played_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             opponent_trophies, played_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
             (
                 battle_id,
@@ -253,6 +255,7 @@ async def save_battle(battle_id: str, battle_data: dict) -> str:
                 battle_data.get("opp_king_hp", 0),
                 battle_data.get("opp_princess_towers_remaining", 2),
                 battle_data.get("opp_tower_damage_taken", 0),
+                battle_data.get("opponent_trophies", 0),
                 played_at,
             ),
         )

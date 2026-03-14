@@ -684,6 +684,7 @@ async def sync_player(player_tag: str):
                         "opp_princess_towers_remaining", 2
                     ),
                     "opp_tower_damage_taken": normalised.get("opp_tower_damage_taken", 0),
+                    "opponent_trophies": normalised.get("opponent_trophies", 0),
                 },
             )
             battles_added += 1

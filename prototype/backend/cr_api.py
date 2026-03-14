@@ -191,6 +191,7 @@ def normalise_battle(raw: dict, player_tag: str) -> dict | None:
         "opp_king_hp": opp_tower_dmg["king_hp_remaining"],
         "opp_princess_towers_remaining": opp_tower_dmg["princess_towers_remaining"],
         "opp_tower_damage_taken": opp_tower_dmg["total_damage_taken"],
+        "opponent_trophies": opp_entry.get("startingTrophies", 0),
     }
 
 
