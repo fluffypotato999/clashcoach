@@ -170,7 +170,7 @@
 
     .bh-deck-block { display: flex; flex-direction: column; gap: 3px; align-items: center; }
     .bh-player-label {
-      font-size: 10px; font-weight: 600; letter-spacing: .4px;
+      font-size: 13px; font-weight: 600; letter-spacing: .4px;
       display: flex; align-items: center; gap: 6px;
     }
     .bh-player-label.you  { color: var(--gold);  }
@@ -184,7 +184,7 @@
     .bh-card-wrap { position: relative; display: inline-block; flex-shrink: 0; }
     .bh-card-wrap:hover { z-index: 10; }
     .bh-card-img {
-      width: 70px; height: 88px; border-radius: 7px; object-fit: cover;
+      width: 90px; height: 113px; border-radius: 7px; object-fit: cover;
       background: var(--bg3); display: block;
       border: 1px solid rgba(255,255,255,.10);
       transition: transform .15s;
@@ -1780,7 +1780,7 @@ function renderBattle(b) {
         <div class="bh-footer">
           <button class="bh-analyze-btn"
             onclick="analyzeFromHistory(window._bhData['${battleKey}'])">
-            🤖 AI Analyze
+            🤖 Analyze Matchup
           </button>
         </div>
       </div>
@@ -1864,7 +1864,7 @@ function analyzeFromHistory(b) {
       if (n.textContent.includes('Battle Analyzer')) n.classList.add('active');
     });
 
-    toast('Battle loaded → add notes then click AI Analyze');
+    toast('Battle loaded → add notes then click Analyze Matchup');
   } catch (e) {
     console.error('analyzeFromHistory error', e);
   }
