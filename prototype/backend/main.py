@@ -718,6 +718,7 @@ import httpx as _httpx  # noqa: E402
 from fastapi.responses import Response  # noqa: E402
 
 CARD_CDN_BASE = "https://api-assets.clashroyale.com/cards/300"
+CARD_CDN_EVOLUTIONS = "https://api-assets.clashroyale.com/cardevolutions/300"
 CARD_CDN_ALT = "https://cdn.royaleapi.com/static/img/cards-150"
 PROXY_TIMEOUT = 8
 
@@ -743,6 +744,16 @@ async def proxy_card_image(url: str = Query(default=""), name: str = Query(defau
     targets = []
     if url:
         targets.append(url)
+        # When a hero art URL (cardheroes/300/) 404s — the asset may not be
+        # published yet — fall back through the evolution and base CDN paths,
+        # which share the same image hash as the hero URL.
+        if "/cardheroes/" in url:
+            img_hash = url.rsplit("/", 1)[-1]
+            targets.append(f"{CARD_CDN_EVOLUTIONS}/{img_hash}")
+            targets.append(f"{CARD_CDN_BASE}/{img_hash}")
+        elif "/cardevolutions/" in url:
+            img_hash = url.rsplit("/", 1)[-1]
+            targets.append(f"{CARD_CDN_BASE}/{img_hash}")
     if name:
         targets.append(f"{CARD_CDN_ALT}/{_royale_slug(name)}.png")
 
