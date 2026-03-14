@@ -58,10 +58,17 @@ def _extract_card_names(team_entry: dict) -> list[str]:
     return [c.get("name", "Unknown") for c in cards if c.get("name")]
 
 
+def _card_img_url(card: dict) -> str:
+    """Return the best image URL for a card, using the evolution art when evolved."""
+    urls = card.get("iconUrls", {})
+    if card.get("evolutionLevel", 0) > 0 and urls.get("evolutionMedium"):
+        return urls["evolutionMedium"]
+    return urls.get("medium", "")
+
+
 def _extract_card_imgs(team_entry: dict) -> list[str]:
-    """Pull official card image URLs from a battle team entry."""
-    cards = team_entry.get("cards", [])
-    return [c.get("iconUrls", {}).get("medium", "") for c in cards if c.get("name")]
+    """Pull card image URLs, using evolution art for evolved cards."""
+    return [_card_img_url(c) for c in team_entry.get("cards", []) if c.get("name")]
 
 
 def _extract_card_levels(team_entry: dict) -> dict[str, int]:
