@@ -170,7 +170,7 @@
 
     .bh-deck-block { display: flex; flex-direction: column; gap: 3px; align-items: center; }
     .bh-player-label {
-      font-size: 13px; font-weight: 600; letter-spacing: .4px;
+      font-size: 16px; font-weight: 600; letter-spacing: .4px;
       display: flex; align-items: center; gap: 6px;
     }
     .bh-player-label.you  { color: var(--gold);  }
@@ -373,7 +373,7 @@
     .form-group input:focus, .form-group select:focus { border-color: var(--gold); }
     .form-group select option { background: var(--bg3); }
 
-    /* Deck image preview in Battle Analyzer */
+    /* Deck image preview in Matchup Analyzer */
     .deck-preview {
       display: flex; gap: 5px; flex-wrap: nowrap;
       padding: 10px 0 8px; min-height: 96px; align-items: flex-end;
@@ -560,7 +560,7 @@
         <span class="nav-icon">💬</span> AI Coach
       </div>
       <div class="nav-item" onclick="showView('battles')">
-        <span class="nav-icon">⚔️</span> Battle Analyzer
+        <span class="nav-icon">⚔️</span> Matchup Analyzer
       </div>
       <div class="nav-item" onclick="showView('deck'); loadDeckLabDeck()">
         <span class="nav-icon">🃏</span> Deck Lab
@@ -760,7 +760,7 @@
     <div id="view-battles" class="view">
       <div class="view-header">
         <div>
-          <h2>Battle Analyzer</h2>
+          <h2>Matchup Analyzer</h2>
           <p>Get AI coaching on any battle — paste your deck and opponent's deck</p>
         </div>
       </div>
@@ -782,18 +782,6 @@
               value="Golem, Night Witch, Baby Dragon, Tornado, Lightning, Mega Minion, Lava Hound, Balloon"/>
           </div>
 
-          <div class="form-group" style="max-width:160px">
-            <label>YOUR TROPHIES</label>
-            <input type="number" id="battle-trophies" value="7842"/>
-          </div>
-
-          <div class="form-group">
-            <label>BATTLE NOTES (optional — describe key moments you remember)</label>
-            <textarea id="battle-notes" rows="3"
-              style="width:100%;background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:9px 12px;color:var(--text);font-size:13px;outline:none;font-family:inherit;resize:vertical;transition:border-color .15s"
-              placeholder="e.g. I used Fireball on their Musketeer but they had Elixir Collector ready and I couldn't stop the Golem push in double elixir…"
-              onfocus="this.style.borderColor='var(--gold)'" onblur="this.style.borderColor='var(--border)'"></textarea>
-          </div>
 
           <!-- hidden fields still read by analyzeBattle() -->
           <input type="hidden" id="battle-result"   value="defeat"/>
@@ -1370,7 +1358,7 @@ function appendMessage(role, text) {
   msgs.scrollTop = msgs.scrollHeight;
 }
 
-// ── Battle Analyzer ──────────────────────────────────────────────────────────
+// ── Matchup Analyzer ──────────────────────────────────────────────────────────
 function refreshDeckPreview(inputId, previewId) {
   const val = document.getElementById(inputId).value;
   const cards = val.split(',').map(s => s.trim()).filter(Boolean);
@@ -1436,7 +1424,7 @@ async function analyzeBattle() {
         crowns_lost:   safeInt('crowns-lost'),
         duration_seconds: safeInt('battle-duration'),
         trophy_change: safeInt('trophy-change'),
-        player_trophies: safeInt('battle-trophies'),
+        player_trophies: 0,
         elixir_leaked:  safeFloat('elixir-leaked'),
         opp_elixir_leaked: safeFloat('opp-elixir-leaked'),
         player_king_hp: safeInt('player-king-hp'),
@@ -1447,7 +1435,7 @@ async function analyzeBattle() {
         opp_tower_damage_taken: safeInt('opp-tower-damage'),
         player_card_levels: safeJson('player-card-levels'),
         opp_card_levels:    safeJson('opp-card-levels'),
-        battle_notes:       document.getElementById('battle-notes')?.value?.trim() || '',
+        battle_notes:       '',
       })
     });
 
@@ -1831,7 +1819,7 @@ function analyzeFromHistory(b) {
     set('player-deck',    playerDeck.join(', '));
     set('opp-deck',       oppDeck.join(', '));
     set('battle-result',  b.result || 'defeat');
-    set('battle-trophies', b.player_trophies || 0);
+
     set('crowns-earned',  b.crowns_earned || 0);
     set('crowns-lost',    b.crowns_lost   || 0);
     set('trophy-change',  b.trophy_change || 0);
@@ -1853,18 +1841,14 @@ function analyzeFromHistory(b) {
     refreshDeckPreview('player-deck', 'player-deck-preview');
     refreshDeckPreview('opp-deck', 'opp-deck-preview');
 
-    // Clear notes so last battle's notes don't carry over
-    const notesEl = document.getElementById('battle-notes');
-    if (notesEl) notesEl.value = '';
-
-    document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
     document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
     document.getElementById('view-battles').classList.add('active');
     document.querySelectorAll('.nav-item').forEach(n => {
-      if (n.textContent.includes('Battle Analyzer')) n.classList.add('active');
+      if (n.textContent.includes('Matchup Analyzer')) n.classList.add('active');
     });
 
-    toast('Battle loaded → add notes then click Analyze Matchup');
+    toast('Battle loaded → click Analyze Matchup');
   } catch (e) {
     console.error('analyzeFromHistory error', e);
   }
