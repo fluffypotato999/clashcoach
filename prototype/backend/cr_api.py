@@ -12,7 +12,6 @@ from urllib.parse import quote
 import httpx
 
 CR_API_BASE = "https://api.clashroyale.com/v1"
-CR_CDN_EVOLUTIONS = "https://api-assets.clashroyale.com/cardevolutions/300"
 REQUEST_TIMEOUT = 10  # seconds
 MIN_DECK_CARDS = 4  # battles with fewer cards are incomplete
 EVO_LEVEL_HERO = 2  # evolutionLevel=2 → hero variant of an evolution card
@@ -63,24 +62,18 @@ def _extract_card_names(team_entry: dict) -> list[str]:
 def _card_img_url(card: dict) -> str:
     """Return the best image URL for a card.
 
-    evolutionLevel=2 → hero variant
-      - heroMedium + evolutionMedium both present: hero CDN is live → use heroMedium
-      - heroMedium only (no evolutionMedium): hero CDN asset not yet published →
-        derive cardevolutions URL from the medium hash (same hash, known-good path)
-    evolutionLevel=1 → standard evolution art → iconUrls.evolutionMedium
-    evolutionLevel=0 → base card art          → iconUrls.medium
+    evolutionLevel=2 → hero art (cardheroes/300/)  → iconUrls.heroMedium
+    evolutionLevel=1 → evolution art               → iconUrls.evolutionMedium
+    evolutionLevel=0 → base card art               → iconUrls.medium
+
+    When a heroMedium URL 404s on the CDN (Barbarian Barrel, Magic Archer),
+    the /card-img proxy falls back through cardevolutions/300/ → cards/300/
+    using the same image hash, so the browser always receives a real image.
     """
     urls = card.get("iconUrls", {})
     evo = card.get("evolutionLevel", 0)
-    if evo >= EVO_LEVEL_HERO:
-        if urls.get("heroMedium") and urls.get("evolutionMedium"):
-            return urls["heroMedium"]
-        # Hero CDN not yet live for this card — use cardevolutions path with
-        # the same hash as the medium URL (guaranteed to exist).
-        medium_url = urls.get("medium", "")
-        if medium_url:
-            img_hash = medium_url.rsplit("/", 1)[-1]
-            return f"{CR_CDN_EVOLUTIONS}/{img_hash}"
+    if evo >= EVO_LEVEL_HERO and urls.get("heroMedium"):
+        return urls["heroMedium"]
     if evo > 0 and urls.get("evolutionMedium"):
         return urls["evolutionMedium"]
     return urls.get("medium", "")
