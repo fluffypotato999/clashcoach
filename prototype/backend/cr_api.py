@@ -14,6 +14,7 @@ import httpx
 CR_API_BASE = "https://api.clashroyale.com/v1"
 REQUEST_TIMEOUT = 10  # seconds
 MIN_DECK_CARDS = 4  # battles with fewer cards are incomplete
+EVO_LEVEL_HERO = 2  # evolutionLevel=2 → hero variant of an evolution card
 
 
 def _headers() -> dict[str, str]:
@@ -59,9 +60,17 @@ def _extract_card_names(team_entry: dict) -> list[str]:
 
 
 def _card_img_url(card: dict) -> str:
-    """Return the best image URL for a card, using the evolution art when evolved."""
+    """Return the best image URL for a card.
+
+    evolutionLevel=2 → hero variant (cardheroes/300/ CDN) → iconUrls.heroMedium
+    evolutionLevel=1 → standard evolution art  → iconUrls.evolutionMedium
+    evolutionLevel=0 → base card art           → iconUrls.medium
+    """
     urls = card.get("iconUrls", {})
-    if card.get("evolutionLevel", 0) > 0 and urls.get("evolutionMedium"):
+    evo = card.get("evolutionLevel", 0)
+    if evo >= EVO_LEVEL_HERO and urls.get("heroMedium"):
+        return urls["heroMedium"]
+    if evo > 0 and urls.get("evolutionMedium"):
         return urls["evolutionMedium"]
     return urls.get("medium", "")
 

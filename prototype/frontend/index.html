@@ -191,16 +191,6 @@
     }
     .bh-card-wrap:hover .bh-card-img { transform: scale(1.18); }
 
-    /* Champion (hero) card indicator */
-    .bh-card-wrap.is-champion .bh-card-img {
-      border-color: var(--gold);
-      box-shadow: 0 0 7px rgba(245,166,35,.55);
-    }
-    .bh-champion-badge {
-      position: absolute; bottom: 3px; right: 3px;
-      font-size: 11px; line-height: 1; pointer-events: none;
-      text-shadow: 0 1px 3px rgba(0,0,0,.9);
-    }
 
     /* Divider between the two decks */
     .bh-vs-divider {
@@ -1644,20 +1634,12 @@ function proxiedCardUrl(directUrl, name) {
   return `${API}/card-img?name=${encodeURIComponent(name)}`;
 }
 
-const CHAMPION_CARDS = new Set([
-  'Archer Queen', 'Golden Knight', 'Skeleton King',
-  'Mighty Miner', 'Monk', 'Little Prince',
-]);
-
 function cardImg(name, directUrl) {
   const src = proxiedCardUrl(directUrl || '', name);
   const safe = name.replace(/'/g, '&#39;');
-  const isChampion = CHAMPION_CARDS.has(name);
-  const badge = isChampion ? '<span class="bh-champion-badge">♛</span>' : '';
-  return `<div class="bh-card-wrap${isChampion ? ' is-champion' : ''}">` +
+  return `<div class="bh-card-wrap">` +
     `<img class="bh-card-img" src="${src}" alt="${safe}" title="${safe}"` +
     ` onerror="this.src='${API}/card-img?name=${encodeURIComponent(name)}'">` +
-    badge +
     `</div>`;
 }
 
