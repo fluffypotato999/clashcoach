@@ -1628,10 +1628,12 @@ function cardSlug(name) {
 }
 
 // Route card images through the local backend proxy so file:// pages
-// aren't blocked by CDN referrer policies
+// aren't blocked by CDN referrer policies.
+// _v=2 busts any browser-cached transparent-pixel responses from previous
+// proxy versions that lacked the CDN fallback chain.
 function proxiedCardUrl(directUrl, name) {
-  if (directUrl) return `${API}/card-img?url=${encodeURIComponent(directUrl)}`;
-  return `${API}/card-img?name=${encodeURIComponent(name)}`;
+  if (directUrl) return `${API}/card-img?_v=2&url=${encodeURIComponent(directUrl)}`;
+  return `${API}/card-img?_v=2&name=${encodeURIComponent(name)}`;
 }
 
 function cardImg(name, directUrl) {
