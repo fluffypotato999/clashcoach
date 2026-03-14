@@ -562,7 +562,7 @@
       <div class="nav-item" onclick="showView('battles')">
         <span class="nav-icon">⚔️</span> Battle Analyzer
       </div>
-      <div class="nav-item" onclick="showView('deck')">
+      <div class="nav-item" onclick="showView('deck'); loadDeckLabDeck()">
         <span class="nav-icon">🃏</span> Deck Lab
       </div>
       <div class="nav-item" onclick="showView('history'); loadBattleHistory()">
@@ -832,7 +832,7 @@
       <div class="view-header">
         <div>
           <h2>Deck Lab</h2>
-          <p>AI-powered deck analysis and suggestions</p>
+          <p id="deck-lab-subtitle">AI-powered deck analysis and suggestions</p>
         </div>
       </div>
       <div class="deck-body">
@@ -840,12 +840,18 @@
           <h3>Your Deck</h3>
           <div class="form-group">
             <label>8 CARDS (comma separated)</label>
-            <input type="text" id="deck-cards" value="Hog Rider, Skeletons, Cannon, Fireball, Ice Golem, Musketeer, Arrows, Balloon"/>
+            <input type="text" id="deck-cards" placeholder="Loading most recent deck…"/>
           </div>
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
             <div class="form-group">
-              <label>TROPHIES</label>
-              <input type="number" id="deck-trophies" value="7842"/>
+              <label>GAME MODE</label>
+              <select id="deck-gamemode">
+                <option value="path_of_legends">Path of Legends</option>
+                <option value="trophy_road">Trophy Road</option>
+                <option value="grand_challenge">Grand Challenge</option>
+                <option value="classic_challenge">Classic Challenge</option>
+                <option value="friendly">Friendly Battle</option>
+              </select>
             </div>
             <div class="form-group">
               <label>PLAYSTYLE</label>
@@ -865,7 +871,7 @@
 
         <div class="report-card" id="deck-report">
           <h3>Deck Analysis</h3>
-          <div class="report-empty" id="deck-empty">Enter your 8 cards and click Analyze.</div>
+          <div class="report-empty" id="deck-empty">Load your deck and click Analyze.</div>
           <div id="deck-content" style="display:none"></div>
         </div>
       </div>
@@ -1505,22 +1511,45 @@ async function analyzeBattle() {
 }
 
 // ── Deck Lab ─────────────────────────────────────────────────────────────────
+async function loadDeckLabDeck() {
+  if (!playerTag) return;
+  const input = document.getElementById('deck-cards');
+  const subtitle = document.getElementById('deck-lab-subtitle');
+  input.placeholder = 'Loading most recent deck…';
+  input.value = '';
+  try {
+    const r = await fetch(`${API}/battles/${encodeURIComponent(playerTag)}?limit=1`);
+    const data = await r.json();
+    const battle = data.battles?.[0];
+    if (battle) {
+      const deck = typeof battle.player_deck === 'string'
+        ? JSON.parse(battle.player_deck)
+        : (battle.player_deck || []);
+      input.value = deck.join(', ');
+      subtitle.textContent = `Most recent deck · ${battle.game_mode || 'Ladder'} · ${timeAgo(battle.played_at)}`;
+    } else {
+      input.placeholder = 'No battles found — enter cards manually';
+    }
+  } catch {
+    input.placeholder = 'Could not load deck — enter cards manually';
+  }
+}
+
 async function analyzeDeck() {
   const btn = document.getElementById('deck-btn');
   btn.disabled = true;
   btn.textContent = '⏳ Analyzing...';
   document.getElementById('deck-empty').style.display = 'none';
 
-  const cards = document.getElementById('deck-cards').value.split(',').map(s => s.trim()).filter(Boolean);
-  const trophies = parseInt(document.getElementById('deck-trophies').value);
+  const cards    = document.getElementById('deck-cards').value.split(',').map(s => s.trim()).filter(Boolean);
+  const gameMode = document.getElementById('deck-gamemode').value;
   const playstyle = document.getElementById('deck-playstyle').value;
 
   try {
-    const r = await fetch(`${API}/decks/analyze?player_trophies=${trophies}&playstyle=${playstyle}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(cards)
-    });
+    const r = await fetch(
+      `${API}/decks/analyze?game_mode=${encodeURIComponent(gameMode)}&playstyle=${encodeURIComponent(playstyle)}`,
+      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cards) }
+    );
     const data = await r.json();
 
     const content = document.getElementById('deck-content');

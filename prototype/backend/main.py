@@ -427,12 +427,26 @@ async def analyze_meta_trends(data: MetaTrendData):
     }
 
 
+GAME_MODE_LABELS = {
+    "path_of_legends": "Path of Legends",
+    "trophy_road": "Trophy Road",
+    "grand_challenge": "Grand Challenge",
+    "classic_challenge": "Classic Challenge",
+    "friendly": "Friendly Battle",
+}
+
+
 @app.post("/decks/analyze")
-async def analyze_deck(deck: list[str], player_trophies: int = 7000, playstyle: str = "unknown"):
+async def analyze_deck(
+    deck: list[str],
+    game_mode: str = "path_of_legends",
+    playstyle: str = "unknown",
+):
     """Analyze a deck and suggest improvements."""
+    mode_label = GAME_MODE_LABELS.get(game_mode, game_mode.replace("_", " ").title())
 
     prompt = f"""
-    Analyze this Clash Royale deck for a {player_trophies} trophy player with a {playstyle} playstyle:
+    Analyze this Clash Royale deck for a {playstyle} playstyle player competing in {mode_label}:
 
     Deck: {", ".join(deck)}
 
