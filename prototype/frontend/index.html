@@ -423,6 +423,13 @@
     .score-bar-bg { background: var(--bg4); border-radius: 6px; height: 10px; overflow: hidden; }
     .score-bar-fill { height: 100%; border-radius: 6px; background: var(--gold); transition: width .8s ease; }
 
+    /* Matchup win-probability split bar */
+    .matchup-win-bar { display: flex; flex-direction: column; gap: 6px; }
+    .matchup-win-label { display: flex; justify-content: space-between; align-items: center; font-size: 13px; font-weight: 700; }
+    .matchup-win-track { height: 12px; border-radius: 6px; background: var(--bg4); overflow: hidden; display: flex; }
+    .matchup-win-you  { height: 100%; background: var(--gold); transition: width .8s ease; }
+    .matchup-win-opp  { height: 100%; background: var(--red);  transition: width .8s ease; flex: 1; }
+
     /* ── DECK ANALYZER ── */
     .deck-body { flex: 1; overflow-y: auto; padding: 24px; display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-content: start; }
 
@@ -761,29 +768,32 @@
       <div class="view-header">
         <div>
           <h2>Matchup Analyzer</h2>
-          <p>Get AI coaching on any battle — paste your deck and opponent's deck</p>
+          <p>Enter two decks to get win probability, game plans, and elixir phase analysis</p>
         </div>
       </div>
       <div class="analyzer-body">
         <div class="form-card">
-          <h3>Battle Details</h3>
+          <h3>Matchup Setup</h3>
 
           <div class="form-group">
-            <label>YOUR DECK</label>
-            <div class="deck-preview" id="player-deck-preview"></div>
-            <input type="hidden" id="player-deck"
-              value="Hog Rider, Skeletons, Cannon, Fireball, Ice Golem, Musketeer, Arrows, Balloon"/>
+            <label>YOUR DECK (comma separated)</label>
+            <input type="text" id="player-deck"
+              value="Hog Rider, Skeletons, Cannon, Fireball, Ice Golem, Musketeer, Arrows, Balloon"
+              oninput="refreshDeckPreview('player-deck','player-deck-preview')"
+              placeholder="e.g. Hog Rider, Fireball, Cannon, Musketeer…"/>
+            <div class="deck-preview" id="player-deck-preview" style="padding-top:10px"></div>
           </div>
 
           <div class="form-group">
-            <label>OPPONENT'S DECK</label>
-            <div class="deck-preview" id="opp-deck-preview"></div>
-            <input type="hidden" id="opp-deck"
-              value="Golem, Night Witch, Baby Dragon, Tornado, Lightning, Mega Minion, Lava Hound, Balloon"/>
+            <label>OPPONENT'S DECK (comma separated)</label>
+            <input type="text" id="opp-deck"
+              value="Golem, Night Witch, Baby Dragon, Tornado, Lightning, Mega Minion, Lava Hound, Balloon"
+              oninput="refreshDeckPreview('opp-deck','opp-deck-preview')"
+              placeholder="e.g. Golem, Night Witch, Baby Dragon…"/>
+            <div class="deck-preview" id="opp-deck-preview" style="padding-top:10px"></div>
           </div>
 
-
-          <!-- hidden fields still read by analyzeBattle() -->
+          <!-- hidden stat fields populated when loading from battle history -->
           <input type="hidden" id="battle-result"   value="defeat"/>
           <input type="hidden" id="crowns-earned"   value="0"/>
           <input type="hidden" id="crowns-lost"     value="0"/>
@@ -800,17 +810,17 @@
           <input type="hidden" id="player-card-levels" value="{}"/>
           <input type="hidden" id="opp-card-levels"    value="{}"/>
 
-          <button class="analyze-btn" id="analyze-btn" onclick="analyzeBattle()">
-            🤖 Analyze with AI
+          <button class="analyze-btn" id="analyze-btn" onclick="previewMatchup()">
+            🔮 Preview Matchup
           </button>
         </div>
 
         <div class="report-card" id="report-card">
-          <h3>AI Coaching Report</h3>
+          <h3>Matchup Preview</h3>
           <div class="report-empty" id="report-empty">
-            Fill in battle details and click Analyze to get your AI coaching report.
+            Enter both decks and click Preview Matchup to see win probability, game plans, and elixir phase analysis.
           </div>
-          <div id="report-content" style="display:none;display:flex;flex-direction:column;gap:10px"></div>
+          <div id="report-content" style="display:none;flex-direction:column;gap:10px"></div>
         </div>
       </div>
     </div>
@@ -1498,6 +1508,106 @@ async function analyzeBattle() {
   btn.textContent = '🤖 Analyze with AI';
 }
 
+// ── Matchup Preview ──────────────────────────────────────────────────────────
+async function previewMatchup() {
+  const btn = document.getElementById('analyze-btn');
+  const reportEmpty   = document.getElementById('report-empty');
+  const reportContent = document.getElementById('report-content');
+
+  btn.disabled = true;
+  btn.textContent = '⏳ Analyzing…';
+  reportEmpty.style.display = 'none';
+  reportContent.style.display = 'none';
+
+  const playerDeck = document.getElementById('player-deck').value.split(',').map(s => s.trim()).filter(Boolean);
+  const oppDeck    = document.getElementById('opp-deck').value.split(',').map(s => s.trim()).filter(Boolean);
+
+  if (playerDeck.length < 2 || oppDeck.length < 2) {
+    reportEmpty.textContent = '⚠ Enter at least 2 cards in each deck.';
+    reportEmpty.style.display = 'block';
+    btn.disabled = false;
+    btn.textContent = '🔮 Preview Matchup';
+    return;
+  }
+
+  try {
+    const r = await fetch(API + '/matchup/preview', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ player_deck: playerDeck, opp_deck: oppDeck }),
+    });
+    const data = await r.json();
+    const rep  = data.preview;
+
+    const youPct = rep.player_win_pct;
+    const oppPct = 100 - youPct;
+    const winColor = youPct >= 50 ? 'var(--green)' : 'var(--red)';
+
+    reportContent.innerHTML = `
+      <div class="matchup-win-bar">
+        <div class="matchup-win-label">
+          <span style="color:${winColor}">YOU — ${youPct}%</span>
+          <span style="color:var(--text3);font-size:11px">${rep.matchup_label}</span>
+          <span style="color:var(--text3)">OPP — ${oppPct}%</span>
+        </div>
+        <div class="matchup-win-track">
+          <div class="matchup-win-you" style="width:${youPct}%"></div>
+          <div class="matchup-win-opp"></div>
+        </div>
+      </div>
+
+      <div class="report-section tip">
+        <div class="report-section-label">⚔ YOUR GAME PLAN</div>
+        <p>${rep.player_game_plan}</p>
+      </div>
+
+      <div class="report-section" style="border-left-color:var(--text3)">
+        <div class="report-section-label" style="color:var(--text3)">🛡 OPPONENT'S GAME PLAN</div>
+        <p>${rep.opp_game_plan}</p>
+      </div>
+
+      <div class="report-section bad">
+        <div class="report-section-label">⚠ THREATS TO WATCH (in their deck)</div>
+        <p>${rep.player_threats}</p>
+      </div>
+
+      <div class="report-section good">
+        <div class="report-section-label">⚡ YOUR KEY THREATS (in your deck)</div>
+        <p>${rep.opp_threats}</p>
+      </div>
+
+      <div class="report-section tip">
+        <div class="report-section-label">⚡⚡ 2× ELIXIR SHIFT</div>
+        <p>${rep.double_elixir}</p>
+      </div>
+
+      <div class="report-section tip">
+        <div class="report-section-label">⚡⚡⚡ 3× ELIXIR / OVERTIME</div>
+        <p>${rep.triple_elixir}</p>
+      </div>
+
+      <div class="report-section" style="border-left-color:#a855f7">
+        <div class="report-section-label" style="color:#a855f7">✨ EVO & HERO CARD IMPACT</div>
+        <p>${rep.evo_hero_impact}</p>
+      </div>
+
+      <div style="font-size:11px;color:var(--text3);margin-top:4px">
+        ${data.tokens_used} tokens · ${data.model}
+      </div>`;
+
+    reportContent.style.display = 'flex';
+    reportContent.style.flexDirection = 'column';
+    reportContent.style.gap = '10px';
+
+  } catch {
+    reportEmpty.textContent = '⚠ Analysis failed. Check backend is running.';
+    reportEmpty.style.display = 'block';
+  }
+
+  btn.disabled = false;
+  btn.textContent = '🔮 Preview Matchup';
+}
+
 // ── Deck Lab ─────────────────────────────────────────────────────────────────
 async function loadDeckLabDeck() {
   if (!playerTag) return;
@@ -1809,7 +1919,7 @@ async function syncAndReloadHistory() {
   await loadBattleHistory();
 }
 
-function analyzeFromHistory(b) {
+async function analyzeFromHistory(b) {
   try {
     const playerDeck = typeof b.player_deck  === 'string' ? JSON.parse(b.player_deck)  : (b.player_deck  || []);
     const oppDeck    = typeof b.opponent_deck === 'string' ? JSON.parse(b.opponent_deck) : (b.opponent_deck || []);
@@ -1848,7 +1958,7 @@ document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
       if (n.textContent.includes('Matchup Analyzer')) n.classList.add('active');
     });
 
-    toast('Battle loaded → click Analyze Matchup');
+    await previewMatchup();
   } catch (e) {
     console.error('analyzeFromHistory error', e);
   }

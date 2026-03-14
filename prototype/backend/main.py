@@ -119,6 +119,19 @@ NON-NEGOTIABLE RULES:
 - Identify 1-2 opponent errors and tell the player the exact card + timing to punish them
 - Keep each field to 2-3 punchy sentences — no padding"""
 
+MATCHUP_PREVIEW_PROMPT = """You are an elite Clash Royale matchup theorist with encyclopedic \
+knowledge of every card, archetype, and meta interaction.
+
+Given two decks, produce a precise pre-battle matchup preview:
+- Win percentage MUST reflect optimal play from both sides and sum to exactly 100
+- Identify the archetype and win condition of each deck
+- Name specific cards in every sentence — never use vague terms like "their win condition"
+- Give concrete opening plays, elixir timings, and counter-placement cues
+- Pay special attention to evolution cards (evo) and hero cards — they disproportionately \
+swing matches and must be analysed in detail: what they enable, what they shut down, \
+and the exact timing to deploy them
+- Consider how elixir phases (1×, 2×, 3× / overtime) change the balance of power"""
+
 META_ANALYST_PROMPT = """You are a Clash Royale meta analyst. Given trend data, provide
 actionable meta insights about:
 - Which archetypes are rising/falling and WHY
@@ -161,6 +174,11 @@ class CoachingMessage(BaseModel):
     player_trophies: int | None = 7000
     current_deck: list[str] | None = None
     conversation_history: list[dict] | None = None
+
+
+class MatchupRequest(BaseModel):
+    player_deck: list[str]
+    opp_deck: list[str]
 
 
 class MetaTrendData(BaseModel):
@@ -425,6 +443,125 @@ async def analyze_meta_trends(data: MetaTrendData):
         "tokens_used": response.usage.input_tokens + response.usage.output_tokens,
         "model": response.model,
     }
+
+
+@app.post("/matchup/preview")
+async def preview_matchup(req: MatchupRequest):
+    """Pre-battle matchup analysis: win probability, game plans, elixir phase shifts."""
+    deck_context = (
+        f"Player deck: {', '.join(req.player_deck)}\nOpponent deck: {', '.join(req.opp_deck)}"
+    )
+
+    tools = [
+        {
+            "name": "generate_matchup_preview",
+            "description": "Generate a structured pre-battle matchup analysis",
+            "input_schema": {
+                "type": "object",
+                "properties": {
+                    "player_win_pct": {
+                        "type": "integer",
+                        "description": (
+                            "Player deck win % (0–100) assuming optimal play from both sides. "
+                            "Opponent win % = 100 minus this value."
+                        ),
+                    },
+                    "matchup_label": {
+                        "type": "string",
+                        "description": (
+                            "Short phrase: both archetype names + advantage summary, "
+                            "e.g. 'Hog 2.6 Cycle vs Golem Night Witch — slight cycle advantage'"
+                        ),
+                    },
+                    "player_game_plan": {
+                        "type": "string",
+                        "description": (
+                            "2–3 sentences: opening card to play, early tempo goal, "
+                            "what win condition to cycle toward and when to commit — name every card"
+                        ),
+                    },
+                    "opp_game_plan": {
+                        "type": "string",
+                        "description": (
+                            "2–3 sentences: how the opponent's deck should approach this matchup "
+                            "— opening, tempo, key timing windows — name every card"
+                        ),
+                    },
+                    "player_threats": {
+                        "type": "string",
+                        "description": (
+                            "2–3 cards in the opponent's deck that most threaten the player: "
+                            "name the card, why it's dangerous in this matchup, correct counter"
+                        ),
+                    },
+                    "opp_threats": {
+                        "type": "string",
+                        "description": (
+                            "2–3 cards in the player's deck that most threaten the opponent: "
+                            "name each card and why it's a problem for their deck"
+                        ),
+                    },
+                    "double_elixir": {
+                        "type": "string",
+                        "description": (
+                            "How the matchup shifts at 2× elixir — which deck benefits more "
+                            "from faster cycling, what new pressure becomes available, key cards"
+                        ),
+                    },
+                    "triple_elixir": {
+                        "type": "string",
+                        "description": (
+                            "How the matchup plays out at 3× elixir / overtime — who wins the "
+                            "attrition battle, what win condition dominates, key cards to deploy"
+                        ),
+                    },
+                    "evo_hero_impact": {
+                        "type": "string",
+                        "description": (
+                            "Detailed analysis of any evolution (evo) or hero cards in either deck. "
+                            "Explain exactly how each changes this matchup: what they enable, "
+                            "what they shut down, and the precise timing to deploy them. "
+                            "If neither deck contains evo or hero cards, state that clearly."
+                        ),
+                    },
+                },
+                "required": [
+                    "player_win_pct",
+                    "matchup_label",
+                    "player_game_plan",
+                    "opp_game_plan",
+                    "player_threats",
+                    "opp_threats",
+                    "double_elixir",
+                    "triple_elixir",
+                    "evo_hero_impact",
+                ],
+            },
+        }
+    ]
+
+    response = client.messages.create(
+        model="claude-sonnet-4-6",
+        max_tokens=1600,
+        system=MATCHUP_PREVIEW_PROMPT,
+        tools=tools,
+        tool_choice={"type": "tool", "name": "generate_matchup_preview"},
+        messages=[{"role": "user", "content": deck_context}],
+    )
+
+    for block in response.content:
+        if block.type == "tool_use":
+            preview = block.input
+            preview["player_win_pct"] = max(0, min(100, int(preview["player_win_pct"])))
+            tokens = response.usage.input_tokens + response.usage.output_tokens
+            return {
+                "status": "success",
+                "preview": preview,
+                "tokens_used": tokens,
+                "model": response.model,
+            }
+
+    raise HTTPException(status_code=500, detail="Failed to generate matchup preview")
 
 
 GAME_MODE_LABELS = {
