@@ -566,7 +566,7 @@
       <div class="nav-item" onclick="showView('coach')">
         <span class="nav-icon">💬</span> AI Coach
       </div>
-      <div class="nav-item" onclick="showView('battles')">
+      <div class="nav-item" onclick="showView('battles'); loadLatestMatchup()">
         <span class="nav-icon">⚔️</span> Matchup Analyzer
       </div>
       <div class="nav-item" onclick="showView('deck'); loadDeckLabDeck()">
@@ -778,18 +778,16 @@
           <div class="form-group">
             <label>YOUR DECK (comma separated)</label>
             <input type="text" id="player-deck"
-              value="Hog Rider, Skeletons, Cannon, Fireball, Ice Golem, Musketeer, Arrows, Balloon"
               oninput="refreshDeckPreview('player-deck','player-deck-preview')"
-              placeholder="e.g. Hog Rider, Fireball, Cannon, Musketeer…"/>
+              placeholder="Loading most recent matchup…"/>
             <div class="deck-preview" id="player-deck-preview" style="padding-top:10px"></div>
           </div>
 
           <div class="form-group">
             <label>OPPONENT'S DECK (comma separated)</label>
             <input type="text" id="opp-deck"
-              value="Golem, Night Witch, Baby Dragon, Tornado, Lightning, Mega Minion, Lava Hound, Balloon"
               oninput="refreshDeckPreview('opp-deck','opp-deck-preview')"
-              placeholder="e.g. Golem, Night Witch, Baby Dragon…"/>
+              placeholder="Loading most recent matchup…"/>
             <div class="deck-preview" id="opp-deck-preview" style="padding-top:10px"></div>
           </div>
 
@@ -1496,7 +1494,60 @@ async function analyzeBattle() {
   btn.textContent = '🤖 Analyze with AI';
 }
 
-// ── Matchup Preview ──────────────────────────────────────────────────────────
+// ── Matchup Analyzer ─────────────────────────────────────────────────────────
+async function loadLatestMatchup() {
+  if (!playerTag) return;
+  const playerInput = document.getElementById('player-deck');
+  const oppInput    = document.getElementById('opp-deck');
+  playerInput.value = '';
+  oppInput.value    = '';
+  playerInput.placeholder = 'Loading most recent matchup…';
+  oppInput.placeholder    = 'Loading most recent matchup…';
+
+  try {
+    const r = await fetch(`${API}/battles/${encodeURIComponent(playerTag)}?limit=1`);
+    const data = await r.json();
+    const b = data.battles?.[0];
+    if (b) {
+      const playerDeck = typeof b.player_deck === 'string' ? JSON.parse(b.player_deck) : (b.player_deck || []);
+      const oppDeck    = typeof b.opponent_deck === 'string' ? JSON.parse(b.opponent_deck) : (b.opponent_deck || []);
+      playerInput.value = playerDeck.join(', ');
+      oppInput.value    = oppDeck.join(', ');
+      playerInput.placeholder = '';
+      oppInput.placeholder    = '';
+      refreshDeckPreview('player-deck', 'player-deck-preview');
+      refreshDeckPreview('opp-deck',    'opp-deck-preview');
+
+      // also populate hidden stat fields for analyzeFromHistory compatibility
+      const set = (id, val) => { const el = document.getElementById(id); if (el) el.value = val; };
+      set('battle-result',  b.result || 'defeat');
+      set('crowns-earned',  b.crowns_earned  || 0);
+      set('crowns-lost',    b.crowns_lost    || 0);
+      set('trophy-change',  b.trophy_change  || 0);
+      set('elixir-leaked',  b.elixir_leaked  || 0);
+      set('opp-elixir-leaked', b.opp_elixir_leaked || 0);
+      set('player-king-hp', b.player_king_hp || 0);
+      set('player-princess-towers', b.player_princess_towers_remaining ?? 2);
+      set('player-tower-damage',    b.player_tower_damage_taken || 0);
+      set('opp-king-hp',    b.opp_king_hp    || 0);
+      set('opp-princess-towers', b.opp_princess_towers_remaining ?? 2);
+      set('opp-tower-damage',    b.opp_tower_damage_taken || 0);
+      set('player-card-levels', JSON.stringify(
+        typeof b.player_card_levels === 'string' ? JSON.parse(b.player_card_levels) : (b.player_card_levels || {})
+      ));
+      set('opp-card-levels', JSON.stringify(
+        typeof b.opp_card_levels === 'string' ? JSON.parse(b.opp_card_levels) : (b.opp_card_levels || {})
+      ));
+    } else {
+      playerInput.placeholder = 'No battles found — enter cards manually';
+      oppInput.placeholder    = 'No battles found — enter cards manually';
+    }
+  } catch {
+    playerInput.placeholder = 'Could not load — enter cards manually';
+    oppInput.placeholder    = 'Could not load — enter cards manually';
+  }
+}
+
 async function previewMatchup() {
   const btn = document.getElementById('analyze-btn');
   const reportEmpty   = document.getElementById('report-empty');
@@ -2049,9 +2100,6 @@ document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
 
 // ── Init ──────────────────────────────────────────────────────────────────────
 async function init() {
-  // Seed deck previews with default values
-  refreshDeckPreview('player-deck', 'player-deck-preview');
-  refreshDeckPreview('opp-deck', 'opp-deck-preview');
   // Check which API keys are configured
   try {
     const cfg = await (await fetch(`${API}/config`)).json();
@@ -2063,8 +2111,9 @@ async function init() {
   if (playerTag) {
     updateSidebar({ tag: playerTag, name: playerTag, trophies: playerTrophies });
     document.getElementById('no-tag-prompt').style.display = 'none';
-    // Sync then load analytics
+    // Sync then load analytics + pre-populate tabs
     await syncPlayer(playerTag);
+    loadLatestMatchup();
   } else {
     document.getElementById('no-tag-prompt').style.display = 'block';
     openTagModal();
