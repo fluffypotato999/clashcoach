@@ -378,13 +378,25 @@
       display: flex; gap: 5px; flex-wrap: nowrap;
       padding: 10px 0 8px; min-height: 96px; align-items: flex-end;
     }
+    .dp-card-wrap { position: relative; display: inline-block; flex-shrink: 0; }
+    .dp-card-wrap:hover { z-index: 10; }
     .deck-preview-img {
       width: 64px; height: 80px; border-radius: 7px; object-fit: cover;
-      background: var(--bg3); flex-shrink: 0;
-      border: 1px solid rgba(255,255,255,.1);
+      background: var(--bg3); display: block;
+      border: 1.5px solid rgba(255,255,255,.1);
       transition: transform .15s;
     }
-    .deck-preview-img:hover { transform: scale(1.15); z-index: 10; position: relative; }
+    .dp-card-wrap:hover .deck-preview-img { transform: scale(1.15); }
+    .dp-card-wrap.is-hero .deck-preview-img {
+      border-color: #a855f7;
+      box-shadow: 0 0 6px rgba(168,85,247,.55), inset 0 0 0 1px rgba(168,85,247,.25);
+    }
+    .dp-hero-badge {
+      position: absolute; bottom: 2px; left: 50%; transform: translateX(-50%);
+      background: rgba(168,85,247,.85); color: #fff;
+      font-size: 7px; font-weight: 800; letter-spacing: .5px;
+      padding: 1px 3px; border-radius: 3px; pointer-events: none; white-space: nowrap;
+    }
     .deck-preview-slot {
       width: 64px; height: 80px; border-radius: 7px; flex-shrink: 0;
       background: var(--bg3); border: 1px dashed var(--border);
@@ -1355,18 +1367,25 @@ function appendMessage(role, text) {
 }
 
 // ── Matchup Analyzer ──────────────────────────────────────────────────────────
-function refreshDeckPreview(inputId, previewId) {
+function refreshDeckPreview(inputId, previewId, imgUrls) {
   const val = document.getElementById(inputId).value;
   const cards = val.split(',').map(s => s.trim()).filter(Boolean);
   const preview = document.getElementById(previewId);
   if (!preview) return;
-  const imgs = cards.slice(0, 8).map(name =>
-    `<img class="deck-preview-img" src="${proxiedCardUrl('', name)}"
-      alt="${name.replace(/'/g,'&#39;')}" title="${name.replace(/'/g,'&#39;')}"
-      onerror="this.style.opacity='.25'">`
-  );
+  const imgs = cards.slice(0, 8).map((name, i) => {
+    const directUrl = imgUrls?.[i] || '';
+    const src    = proxiedCardUrl(directUrl, name);
+    const safe   = name.replace(/'/g, '&#39;');
+    const isHero = directUrl.includes('/cardheroes/');
+    const badge  = isHero ? '<span class="dp-hero-badge">HERO</span>' : '';
+    return `<div class="dp-card-wrap${isHero ? ' is-hero' : ''}">` +
+      `<img class="deck-preview-img" src="${src}" alt="${safe}" title="${safe}"` +
+      ` onerror="this.style.opacity='.25'">` +
+      badge +
+      `</div>`;
+  });
   const slots = Array(Math.max(0, 8 - imgs.length))
-    .fill('<div class="deck-preview-slot"></div>');
+    .fill('<div class="dp-card-wrap"><div class="deck-preview-slot"></div></div>');
   preview.innerHTML = imgs.join('') + slots.join('');
 }
 
@@ -1511,12 +1530,14 @@ async function loadLatestMatchup() {
     if (b) {
       const playerDeck = typeof b.player_deck === 'string' ? JSON.parse(b.player_deck) : (b.player_deck || []);
       const oppDeck    = typeof b.opponent_deck === 'string' ? JSON.parse(b.opponent_deck) : (b.opponent_deck || []);
+      const playerImgs = typeof b.player_deck_imgs === 'string' ? JSON.parse(b.player_deck_imgs) : (b.player_deck_imgs || []);
+      const oppImgs    = typeof b.opp_deck_imgs    === 'string' ? JSON.parse(b.opp_deck_imgs)    : (b.opp_deck_imgs    || []);
       playerInput.value = playerDeck.join(', ');
       oppInput.value    = oppDeck.join(', ');
       playerInput.placeholder = '';
       oppInput.placeholder    = '';
-      refreshDeckPreview('player-deck', 'player-deck-preview');
-      refreshDeckPreview('opp-deck',    'opp-deck-preview');
+      refreshDeckPreview('player-deck', 'player-deck-preview', playerImgs);
+      refreshDeckPreview('opp-deck',    'opp-deck-preview',    oppImgs);
 
       // also populate hidden stat fields for analyzeFromHistory compatibility
       const set = (id, val) => { const el = document.getElementById(id); if (el) el.value = val; };
@@ -2082,10 +2103,12 @@ async function analyzeFromHistory(b) {
       typeof b.opp_card_levels === 'string' ? JSON.parse(b.opp_card_levels) : (b.opp_card_levels || {})
     ));
 
-    refreshDeckPreview('player-deck', 'player-deck-preview');
-    refreshDeckPreview('opp-deck', 'opp-deck-preview');
+    const pImgs = typeof b.player_deck_imgs === 'string' ? JSON.parse(b.player_deck_imgs) : (b.player_deck_imgs || []);
+    const oImgs = typeof b.opp_deck_imgs    === 'string' ? JSON.parse(b.opp_deck_imgs)    : (b.opp_deck_imgs    || []);
+    refreshDeckPreview('player-deck', 'player-deck-preview', pImgs);
+    refreshDeckPreview('opp-deck',    'opp-deck-preview',    oImgs);
 
-document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+    document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
     document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
     document.getElementById('view-battles').classList.add('active');
     document.querySelectorAll('.nav-item').forEach(n => {
