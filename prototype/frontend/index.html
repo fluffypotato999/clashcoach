@@ -658,67 +658,29 @@
 
         <div class="stats-row">
           <div class="stat-card">
-            <div class="stat-label">Win Rate (7d)</div>
-            <div class="stat-value green">63%</div>
-            <div class="stat-delta green">↑ +3.1%</div>
+            <div class="stat-label">Win Rate (L20)</div>
+            <div class="stat-value" id="dash-winrate" style="color:var(--text3)">—</div>
+            <div class="stat-delta" id="dash-winrate-sub" style="color:var(--text3)">syncing…</div>
           </div>
           <div class="stat-card">
             <div class="stat-label">Battles Today</div>
-            <div class="stat-value white">12</div>
-            <div class="stat-delta" style="color:var(--text3)">8W / 4L</div>
+            <div class="stat-value" id="dash-today" style="color:var(--text3)">—</div>
+            <div class="stat-delta" id="dash-today-sub" style="color:var(--text3)">—</div>
           </div>
           <div class="stat-card">
             <div class="stat-label">Trophies</div>
-            <div class="stat-value gold">7,842</div>
-            <div class="stat-delta gold">↑ +184 this week</div>
-          </div>
-          <div class="stat-card">
-            <div class="stat-label">Coaching Sessions</div>
-            <div class="stat-value white">12</div>
-            <div class="stat-delta" style="color:var(--text3)">this week</div>
+            <div class="stat-value" id="dash-trophies" style="color:var(--text3)">—</div>
+            <div class="stat-delta" id="dash-trophies-sub" style="color:var(--text3)">—</div>
           </div>
         </div>
 
         <div>
           <div class="section-header">
             <span class="section-title">RECENT BATTLES</span>
-            <span class="section-link" onclick="showView('battles')">Analyze →</span>
+            <span class="section-link" onclick="showView('history')">See all →</span>
           </div>
-          <div class="battle-row">
-            <div class="battle-bar" style="background:var(--green)"></div>
-            <div class="battle-info">
-              <div class="battle-result green">VICTORY</div>
-              <div class="battle-deck">Hog 2.6</div>
-              <div class="battle-vs">vs Golem Night Witch · 2 min ago</div>
-            </div>
-            <div style="text-align:right">
-              <div class="battle-trophy green">+30 🏆</div>
-            </div>
-            <button class="btn-analyze" onclick="loadBattleForm('Hog 2.6','Golem Night Witch','victory')">AI Analyze</button>
-          </div>
-          <div class="battle-row">
-            <div class="battle-bar" style="background:var(--red)"></div>
-            <div class="battle-info">
-              <div class="battle-result red">DEFEAT</div>
-              <div class="battle-deck">Hog 2.6</div>
-              <div class="battle-vs">vs Lava Hound · 18 min ago</div>
-            </div>
-            <div style="text-align:right">
-              <div class="battle-trophy red">-18 🏆</div>
-            </div>
-            <button class="btn-analyze" onclick="loadBattleForm('Hog 2.6','Lava Hound LumberLoon','defeat')">AI Analyze</button>
-          </div>
-          <div class="battle-row">
-            <div class="battle-bar" style="background:var(--green)"></div>
-            <div class="battle-info">
-              <div class="battle-result green">VICTORY</div>
-              <div class="battle-deck">Hog 2.6</div>
-              <div class="battle-vs">vs Miner Wall Breakers · 35 min ago</div>
-            </div>
-            <div style="text-align:right">
-              <div class="battle-trophy green">+28 🏆</div>
-            </div>
-            <button class="btn-analyze" onclick="loadBattleForm('Hog 2.6','Miner Wall Breakers','victory')">AI Analyze</button>
+          <div id="dash-recent-battles">
+            <div style="color:var(--text3);font-size:13px;padding:12px 0">Sync to load battles…</div>
           </div>
         </div>
 
@@ -1060,7 +1022,7 @@ async function syncPlayer(tag) {
     }
 
     hideBanner();
-    updateSidebar({ tag, name: data.name, trophies: data.trophies });
+    updateSidebar({ tag, name: data.name || tag, trophies: data.trophies });
     const statusEl2 = document.getElementById('sync-status');
     const now = new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
     if (statusEl2) statusEl2.textContent = `Last synced ${now} · ${data.battles_added} new battles · ${data.total_battles_stored} total`;
@@ -1119,6 +1081,8 @@ async function loadAnalytics() {
     localStorage.setItem('cr_trophies', playerTrophies);
     updateSidebar({ tag: playerTag, name: playerTag, trophies: playerTrophies });
     renderAnalyticsDashboard(s);
+    updateDashboardStats(s, playerTrophies);
+    loadDashboardBattles();
   } catch (e) {
     console.warn('Analytics load failed:', e);
   }
@@ -1190,6 +1154,89 @@ function renderAnalyticsDashboard(s) {
       </div>
     </div>`;
   panel.style.display = 'block';
+}
+
+// ── Dashboard stat cards ──────────────────────────────────────────────────────
+function updateDashboardStats(playerState, trophies) {
+  // Win rate
+  const wr = playerState?.win_rate_last_20;
+  const wrEl  = document.getElementById('dash-winrate');
+  const wrSub = document.getElementById('dash-winrate-sub');
+  if (wrEl && wr != null) {
+    const pct = Math.round(wr * 100);
+    wrEl.textContent = pct + '%';
+    wrEl.style.color = pct >= 55 ? 'var(--green)' : pct >= 45 ? 'var(--gold)' : 'var(--red)';
+    const wr10 = playerState.win_rate_last_10 != null ? Math.round(playerState.win_rate_last_10 * 100) + '% L10' : '';
+    if (wrSub) { wrSub.textContent = wr10 || ''; wrSub.style.color = 'var(--text3)'; }
+  }
+
+  // Trophies
+  const trEl  = document.getElementById('dash-trophies');
+  const trSub = document.getElementById('dash-trophies-sub');
+  const t = trophies || playerState?.trophies;
+  if (trEl && t) {
+    trEl.textContent = t.toLocaleString();
+    trEl.style.color = 'var(--gold)';
+    const delta = playerState?.trophy_delta_7d;
+    if (trSub && delta != null) {
+      trSub.textContent = (delta >= 0 ? '↑ +' : '↓ ') + delta + ' tracked';
+      trSub.style.color = delta >= 0 ? 'var(--green)' : 'var(--red)';
+    }
+  }
+}
+
+async function loadDashboardBattles() {
+  if (!playerTag) return;
+  const container = document.getElementById('dash-recent-battles');
+  if (!container) return;
+
+  try {
+    const r = await fetch(`${API}/battles/${encodeURIComponent(playerTag)}?limit=5`);
+    const data = await r.json();
+    const battles = data.battles || [];
+
+    if (!battles.length) {
+      container.innerHTML = '<div style="color:var(--text3);font-size:13px;padding:12px 0">No battles found.</div>';
+      return;
+    }
+
+    // Count today's battles for the Battles Today stat
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const todayBattles = battles.filter(b => (b.played_at || '').startsWith(todayStr));
+    const todayWins = todayBattles.filter(b => b.result === 'victory').length;
+    const todayEl  = document.getElementById('dash-today');
+    const todaySub = document.getElementById('dash-today-sub');
+    if (todayEl) { todayEl.textContent = todayBattles.length; todayEl.style.color = 'var(--text2)'; }
+    if (todaySub) { todaySub.textContent = todayBattles.length ? `${todayWins}W / ${todayBattles.length - todayWins}L` : 'none yet today'; todaySub.style.color = 'var(--text3)'; }
+
+    window._dashBattles = battles;
+    container.innerHTML = battles.map((b, i) => {
+      const won  = b.result === 'victory';
+      const color = won ? 'var(--green)' : 'var(--red)';
+      const deck  = (() => {
+        try { return (typeof b.player_deck === 'string' ? JSON.parse(b.player_deck) : b.player_deck || []).slice(0, 3).join(', '); } catch { return ''; }
+      })();
+      const oppName = b.opponent_name || b.opponent_tag || 'Opponent';
+      const delta   = b.trophy_change != null ? (b.trophy_change >= 0 ? `+${b.trophy_change}` : `${b.trophy_change}`) : '';
+      const deltaColor = b.trophy_change >= 0 ? 'var(--green)' : 'var(--red)';
+      return `
+        <div class="battle-row">
+          <div class="battle-bar" style="background:${color}"></div>
+          <div class="battle-info">
+            <div class="battle-result" style="color:${color}">${won ? 'VICTORY' : 'DEFEAT'}</div>
+            <div class="battle-deck">${deck}…</div>
+            <div class="battle-vs">vs ${oppName} · ${timeAgo(b.played_at)}</div>
+          </div>
+          <div style="text-align:right">
+            ${delta ? `<div class="battle-trophy" style="color:${deltaColor}">${delta} 🏆</div>` : ''}
+          </div>
+          <button class="btn-analyze" onclick="analyzeFromHistory(window._dashBattles[${i}])">Analyze</button>
+        </div>`;
+    }).join('');
+
+  } catch {
+    container.innerHTML = '<div style="color:var(--text3);font-size:13px;padding:12px 0">Could not load battles.</div>';
+  }
 }
 
 // ── Navigation ──────────────────────────────────────────────────────────────
