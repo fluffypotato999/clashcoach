@@ -210,6 +210,7 @@ def normalise_battle(raw: dict, player_tag: str) -> dict | None:
 
 def normalise_player(raw: dict) -> dict:
     """Extract key profile fields from a CR player response."""
+    pol = raw.get("currentPathOfLegendSeasonResult") or {}
     return {
         "tag": raw.get("tag", ""),
         "name": raw.get("name", ""),
@@ -220,4 +221,7 @@ def normalise_player(raw: dict) -> dict:
         "losses": raw.get("losses", 0),
         "battle_count": raw.get("battleCount", 0),
         "current_deck": [c.get("name", "") for c in raw.get("currentDeck", [])],
+        "pol_rank": pol.get("rank"),
+        "pol_trophies": pol.get("trophies"),
+        "pol_league": pol.get("leagueNumber"),
     }

@@ -672,6 +672,11 @@
             <div class="stat-value" id="dash-trophies" style="color:var(--text3)">—</div>
             <div class="stat-delta" id="dash-trophies-sub" style="color:var(--text3)">—</div>
           </div>
+          <div class="stat-card">
+            <div class="stat-label">PoL Ranking</div>
+            <div class="stat-value" id="dash-pol-rank" style="color:var(--text3)">—</div>
+            <div class="stat-delta" id="dash-pol-sub" style="color:var(--text3)">—</div>
+          </div>
         </div>
 
         <div>
@@ -965,6 +970,8 @@ const API = 'http://localhost:8000';
 // ── Player tag state (persisted in localStorage) ──────────────────────────────
 let playerTag = localStorage.getItem('cr_player_tag') || '';
 let playerTrophies = parseInt(localStorage.getItem('cr_trophies') || '0');
+const _savedPol = JSON.parse(localStorage.getItem('cr_pol') || 'null');
+if (_savedPol) updateDashboardPolRank(_savedPol.rank, _savedPol.trophies, _savedPol.league);
 
 function getTag() { return playerTag || '#DEMO'; }
 
@@ -1023,6 +1030,8 @@ async function syncPlayer(tag) {
 
     hideBanner();
     updateSidebar({ tag, name: data.name || tag, trophies: data.trophies });
+    updateDashboardPolRank(data.pol_rank, data.pol_trophies, data.pol_league);
+    localStorage.setItem('cr_pol', JSON.stringify({ rank: data.pol_rank, trophies: data.pol_trophies, league: data.pol_league }));
     const statusEl2 = document.getElementById('sync-status');
     const now = new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
     if (statusEl2) statusEl2.textContent = `Last synced ${now} · ${data.battles_added} new battles · ${data.total_battles_stored} total`;
@@ -1182,6 +1191,31 @@ function updateDashboardStats(playerState, trophies) {
       trSub.textContent = (delta >= 0 ? '↑ +' : '↓ ') + delta + ' tracked';
       trSub.style.color = delta >= 0 ? 'var(--green)' : 'var(--red)';
     }
+  }
+}
+
+const POL_LEAGUE_NAMES = {
+  1: 'Challenger I', 2: 'Challenger II', 3: 'Challenger III',
+  4: 'Master I', 5: 'Master II', 6: 'Master III',
+  7: 'Champion', 8: 'Grand Champion', 9: 'Ultimate Champion',
+};
+
+function updateDashboardPolRank(rank, trophies, league) {
+  const rankEl = document.getElementById('dash-pol-rank');
+  const subEl  = document.getElementById('dash-pol-sub');
+  if (!rankEl) return;
+  if (rank != null) {
+    rankEl.textContent = `#${rank.toLocaleString()}`;
+    rankEl.style.color = 'var(--gold)';
+    const leagueName = POL_LEAGUE_NAMES[league] || (league ? `League ${league}` : '');
+    if (subEl) {
+      subEl.textContent = [leagueName, trophies != null ? `${trophies.toLocaleString()} 🏆` : ''].filter(Boolean).join(' · ');
+      subEl.style.color = 'var(--text3)';
+    }
+  } else {
+    rankEl.textContent = 'Unranked';
+    rankEl.style.color = 'var(--text3)';
+    if (subEl) { subEl.textContent = 'Not in PoL this season'; subEl.style.color = 'var(--text3)'; }
   }
 }
 
