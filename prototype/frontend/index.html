@@ -94,16 +94,6 @@
     .nav-item.active { background: var(--gold-dim); color: var(--gold); border-left-color: var(--gold); }
     .nav-icon { font-size: 16px; width: 20px; text-align: center; }
 
-    .sidebar-footer {
-      padding: 12px;
-      border-top: 1px solid var(--border);
-    }
-    .tier-badge {
-      background: var(--gold-dim); border: 1px solid var(--gold);
-      border-radius: 8px; padding: 8px 12px; text-align: center;
-      font-size: 11px; color: var(--gold);
-    }
-    .tier-badge strong { display: block; font-size: 12px; margin-bottom: 2px; }
 
     /* ── Battle History ── */
     .battle-history-scroll {
@@ -170,12 +160,15 @@
 
     .bh-deck-block { display: flex; flex-direction: column; gap: 3px; align-items: center; }
     .bh-player-label {
-      font-size: 16px; font-weight: 600; letter-spacing: .4px;
+      font-size: 20px; font-weight: 600; letter-spacing: .4px;
       display: flex; align-items: center; gap: 6px;
     }
     .bh-player-label.you  { color: var(--gold);  }
-    .bh-player-label.opp  { color: var(--text3); }
-    .bh-player-trophies { font-size: 10px; color: var(--text3); font-weight: 400; }
+    .bh-player-label.opp  { color: #fff; }
+    .bh-player-trophies { font-size: 13px; color: var(--text3); font-weight: 400; }
+    .bh-opp-link { cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+    .bh-opp-link:hover { opacity: .75; }
+    .bh-pol-rank { font-size: 15px; font-weight: 700; color: #a855f7; background: rgba(168,85,247,.12); padding: 1px 6px; border-radius: 4px; }
 
     .bh-cards {
       display: flex; gap: 5px; flex-wrap: nowrap; flex-shrink: 0;
@@ -184,7 +177,7 @@
     .bh-card-wrap { position: relative; display: inline-block; flex-shrink: 0; }
     .bh-card-wrap:hover { z-index: 10; }
     .bh-card-img {
-      width: 90px; height: 113px; border-radius: 7px; object-fit: cover;
+      width: 115px; height: 144px; border-radius: 7px; object-fit: cover;
       background: var(--bg3); display: block;
       border: 1px solid rgba(255,255,255,.10);
       transition: transform .15s;
@@ -410,12 +403,54 @@
     .analyze-btn:hover { opacity: .88; }
     .analyze-btn:disabled { opacity: .4; cursor: not-allowed; }
 
+    .progress-container {
+      width: 100%; background: var(--bg3); border-radius: 6px; height: 5px;
+      overflow: hidden; display: none; margin-top: 10px;
+    }
+    @keyframes progress-fill {
+      0%   { width: 0%; }
+      60%  { width: 80%; }
+      100% { width: 95%; }
+    }
+    .progress-bar {
+      height: 100%; background: var(--gold); border-radius: 6px; width: 0%;
+    }
+    .progress-bar.animating {
+      animation: progress-fill 28s cubic-bezier(0.1, 0.6, 0.4, 1) forwards;
+    }
+    .progress-bar.complete {
+      width: 100% !important; animation: none; transition: width .25s ease;
+    }
+
     .report-card {
       background: var(--bg2); border: 1px solid var(--border); border-radius: 12px; padding: 20px;
       display: flex; flex-direction: column; gap: 12px;
     }
     .report-card h3 { font-size: 13px; font-weight: 700; color: var(--gold); margin-bottom: 4px; }
     .report-empty { color: var(--text3); font-size: 13px; margin-top: 20px; text-align: center; }
+
+    .feedback-section {
+      margin-top: 12px; border-top: 1px solid var(--border); padding-top: 14px;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .feedback-label {
+      font-size: 13px; font-weight: 700; color: var(--text2);
+    }
+    .feedback-textarea {
+      width: 100%; min-height: 72px; background: var(--bg3); border: 1px solid var(--border);
+      border-radius: 8px; color: var(--text1); font-size: 13px; padding: 10px 12px;
+      resize: vertical; box-sizing: border-box; font-family: inherit; line-height: 1.5;
+    }
+    .feedback-textarea:focus { outline: none; border-color: var(--gold); }
+    .feedback-textarea::placeholder { color: var(--text3); }
+    .feedback-row { display: flex; gap: 8px; align-items: center; }
+    .feedback-submit {
+      padding: 7px 16px; background: var(--bg4); border: 1px solid var(--border);
+      border-radius: 8px; color: var(--text2); font-size: 12px; font-weight: 600;
+      cursor: pointer; transition: background .15s, color .15s; white-space: nowrap;
+    }
+    .feedback-submit:hover { background: rgba(245,166,35,.15); color: var(--gold); border-color: var(--gold); }
+    .feedback-thanks { font-size: 12px; color: var(--green); display: none; }
 
     .report-section {
       background: var(--bg3); border-radius: 8px; padding: 12px 14px;
@@ -592,20 +627,6 @@
       </div>
     </nav>
 
-    <div class="sidebar-footer">
-      <button id="sync-btn" onclick="if(playerTag) syncPlayer(playerTag); else openTagModal();"
-        style="width:100%;padding:9px;background:var(--gold-dim);border:1px solid var(--gold);
-               border-radius:8px;color:var(--gold);font-size:12px;font-weight:600;
-               cursor:pointer;margin-bottom:10px;transition:background .15s"
-        onmouseover="this.style.background='rgba(245,166,35,.22)'"
-        onmouseout="this.style.background='var(--gold-dim)'">
-        ↻ Sync Battles
-      </button>
-      <div class="tier-badge">
-        <strong>⚡ Pro Plan</strong>
-        Unlimited coaching
-      </div>
-    </div>
   </aside>
 
   <!-- Main content -->
@@ -770,6 +791,16 @@
             <div class="deck-preview" id="opp-deck-preview" style="padding-top:10px"></div>
           </div>
 
+          <div class="feedback-section" id="feedback-section" style="display:none">
+            <div class="feedback-label">How did I do?</div>
+            <textarea class="feedback-textarea" id="feedback-text"
+              placeholder="Tell me what I got wrong or right — e.g. 'You underestimated how much the Executioner controls the air lane' or 'The win % felt accurate, the Poison timing tip was especially useful'"></textarea>
+            <div class="feedback-row">
+              <button class="feedback-submit" onclick="submitMatchupFeedback()">Submit feedback</button>
+              <span class="feedback-thanks" id="feedback-thanks">Thanks! I'll use this next time.</span>
+            </div>
+          </div>
+
           <!-- hidden stat fields populated when loading from battle history -->
           <input type="hidden" id="battle-result"   value="defeat"/>
           <input type="hidden" id="crowns-earned"   value="0"/>
@@ -790,6 +821,9 @@
           <button class="analyze-btn" id="analyze-btn" onclick="previewMatchup()">
             🔮 Preview Matchup
           </button>
+          <div class="progress-container" id="progress-container">
+            <div class="progress-bar" id="progress-bar"></div>
+          </div>
         </div>
 
         <div class="report-card" id="report-card">
@@ -965,11 +999,19 @@
 <div class="toast" id="toast"></div>
 
 <script>
-const API = 'http://localhost:8000';
+const API = '';
+
+const POL_LEAGUE_NAMES = {
+  1: 'Challenger I', 2: 'Challenger II', 3: 'Challenger III',
+  4: 'Master I', 5: 'Master II', 6: 'Master III',
+  7: 'Champion', 8: 'Grand Champion', 9: 'Ultimate Champion',
+};
 
 // ── Player tag state (persisted in localStorage) ──────────────────────────────
 let playerTag = localStorage.getItem('cr_player_tag') || '';
 let playerTrophies = parseInt(localStorage.getItem('cr_trophies') || '0');
+let _playerDeckImgs = [];
+let _oppDeckImgs = [];
 const _savedPol = JSON.parse(localStorage.getItem('cr_pol') || 'null');
 if (_savedPol) updateDashboardPolRank(_savedPol.rank, _savedPol.trophies, _savedPol.league);
 
@@ -1039,7 +1081,7 @@ async function syncPlayer(tag) {
     await loadAnalytics();
 
   } catch {
-    showBanner('error', 'Cannot reach backend at localhost:8000');
+    showBanner('error', 'Cannot reach backend — make sure the server is running');
   } finally {
     ['sync-btn', 'sync-btn-dash'].forEach(id => {
       const b = document.getElementById(id);
@@ -1193,12 +1235,6 @@ function updateDashboardStats(playerState, trophies) {
     }
   }
 }
-
-const POL_LEAGUE_NAMES = {
-  1: 'Challenger I', 2: 'Challenger II', 3: 'Challenger III',
-  4: 'Master I', 5: 'Master II', 6: 'Master III',
-  7: 'Champion', 8: 'Grand Champion', 9: 'Ultimate Champion',
-};
 
 function updateDashboardPolRank(rank, trophies, league) {
   const rankEl = document.getElementById('dash-pol-rank');
@@ -1423,7 +1459,7 @@ async function sendMessage() {
 
   } catch (err) {
     document.getElementById(typingId)?.remove();
-    appendMessage('assistant', '⚠ Could not reach backend. Make sure the server is running on localhost:8000.');
+    appendMessage('assistant', '⚠ Could not reach backend. Make sure the server is running.');
   }
 
   isStreaming = false;
@@ -1617,6 +1653,8 @@ async function loadLatestMatchup() {
       oppInput.value    = oppDeck.join(', ');
       playerInput.placeholder = '';
       oppInput.placeholder    = '';
+      _playerDeckImgs = playerImgs;
+      _oppDeckImgs    = oppImgs;
       refreshDeckPreview('player-deck', 'player-deck-preview', playerImgs);
       refreshDeckPreview('opp-deck',    'opp-deck-preview',    oppImgs);
 
@@ -1655,10 +1693,24 @@ async function previewMatchup() {
   const reportEmpty   = document.getElementById('report-empty');
   const reportContent = document.getElementById('report-content');
 
+  const progressContainer = document.getElementById('progress-container');
+  const progressBar       = document.getElementById('progress-bar');
+
   btn.disabled = true;
   btn.textContent = '⏳ Analyzing…';
   reportEmpty.style.display = 'none';
   reportContent.style.display = 'none';
+  document.getElementById('feedback-section').style.display = 'none';
+  document.getElementById('feedback-thanks').style.display = 'none';
+  document.getElementById('feedback-text').value = '';
+
+  // Start progress bar
+  progressBar.className = 'progress-bar';
+  progressBar.style.width = '0%';
+  progressContainer.style.display = 'block';
+  // Trigger reflow so animation starts from 0
+  void progressBar.offsetWidth;
+  progressBar.classList.add('animating');
 
   const playerDeck = document.getElementById('player-deck').value.split(',').map(s => s.trim()).filter(Boolean);
   const oppDeck    = document.getElementById('opp-deck').value.split(',').map(s => s.trim()).filter(Boolean);
@@ -1668,14 +1720,30 @@ async function previewMatchup() {
     reportEmpty.style.display = 'block';
     btn.disabled = false;
     btn.textContent = '🔮 Preview Matchup';
+    progressContainer.style.display = 'none';
+    progressBar.className = 'progress-bar';
     return;
   }
+
+  // Read card levels and image URLs stored from latest matchup load
+  const safeJsonField = id => {
+    try { return JSON.parse(document.getElementById(id)?.value || '{}'); } catch { return {}; }
+  };
+  const playerCardLevels = safeJsonField('player-card-levels');
+  const oppCardLevels    = safeJsonField('opp-card-levels');
 
   try {
     const r = await fetch(API + '/matchup/preview', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ player_deck: playerDeck, opp_deck: oppDeck }),
+      body: JSON.stringify({
+        player_deck: playerDeck,
+        opp_deck: oppDeck,
+        player_card_levels: playerCardLevels,
+        opp_card_levels: oppCardLevels,
+        player_deck_imgs: _playerDeckImgs,
+        opp_deck_imgs: _oppDeckImgs,
+      }),
     });
     const data = await r.json();
     if (!r.ok) {
@@ -1686,18 +1754,19 @@ async function previewMatchup() {
       btn.textContent = '🔮 Preview Matchup';
       return;
     }
-    const rep  = data.preview;
+    const rep = data.preview;
 
     const youPct = rep.player_win_pct;
     const oppPct = 100 - youPct;
-    const winColor = youPct >= 50 ? 'var(--green)' : 'var(--red)';
+    const winColor  = youPct > 52 ? 'var(--green)' : youPct < 48 ? 'var(--red)' : 'var(--gold)';
+    const oppColor  = oppPct > 52 ? 'var(--red)'   : oppPct < 48 ? 'var(--green)' : 'var(--gold)';
 
     reportContent.innerHTML = `
       <div class="matchup-win-bar">
         <div class="matchup-win-label">
-          <span style="color:${winColor}">YOU — ${youPct}%</span>
-          <span style="color:var(--text3);font-size:11px">${rep.matchup_label}</span>
-          <span style="color:var(--text3)">OPP — ${oppPct}%</span>
+          <span style="color:${winColor};font-size:15px;font-weight:800">YOU ${youPct}%</span>
+          <span style="color:var(--text3);font-size:11px;text-align:center;flex:1;padding:0 8px">${rep.matchup_label}</span>
+          <span style="color:${oppColor};font-size:15px;font-weight:800">${oppPct}% OPP</span>
         </div>
         <div class="matchup-win-track">
           <div class="matchup-win-you" style="width:${youPct}%"></div>
@@ -1705,39 +1774,24 @@ async function previewMatchup() {
         </div>
       </div>
 
-      <div class="report-section tip">
-        <div class="report-section-label">⚔ YOUR GAME PLAN</div>
-        <p>${rep.player_game_plan}</p>
-      </div>
-
       <div class="report-section" style="border-left-color:var(--text3)">
-        <div class="report-section-label" style="color:var(--text3)">🛡 OPPONENT'S GAME PLAN</div>
-        <p>${rep.opp_game_plan}</p>
-      </div>
-
-      <div class="report-section bad">
-        <div class="report-section-label">⚠ THREATS TO WATCH (in their deck)</div>
-        <p>${rep.player_threats}</p>
-      </div>
-
-      <div class="report-section good">
-        <div class="report-section-label">⚡ YOUR KEY THREATS (in your deck)</div>
-        <p>${rep.opp_threats}</p>
+        <div class="report-section-label" style="color:var(--text3)">WHY THIS SPLIT</div>
+        <p>${rep.win_reasoning}</p>
       </div>
 
       <div class="report-section tip">
-        <div class="report-section-label">⚡⚡ 2× ELIXIR SHIFT</div>
+        <div class="report-section-label">⚡ SINGLE ELIXIR (0:00–2:00)</div>
+        <p>${rep.single_elixir}</p>
+      </div>
+
+      <div class="report-section tip">
+        <div class="report-section-label">⚡⚡ DOUBLE ELIXIR (2:00–4:00)</div>
         <p>${rep.double_elixir}</p>
       </div>
 
       <div class="report-section tip">
-        <div class="report-section-label">⚡⚡⚡ 3× ELIXIR / OVERTIME</div>
+        <div class="report-section-label">⚡⚡⚡ TRIPLE ELIXIR (4:00–5:00)</div>
         <p>${rep.triple_elixir}</p>
-      </div>
-
-      <div class="report-section" style="border-left-color:#a855f7">
-        <div class="report-section-label" style="color:#a855f7">✨ EVO & HERO CARD IMPACT</div>
-        <p>${rep.evo_hero_impact}</p>
       </div>
 
       <div style="font-size:11px;color:var(--text3);margin-top:4px">
@@ -1747,19 +1801,42 @@ async function previewMatchup() {
     reportContent.style.display = 'flex';
     reportContent.style.flexDirection = 'column';
     reportContent.style.gap = '10px';
+    document.getElementById('feedback-section').style.display = 'block';
 
   } catch (err) {
-    let msg = '⚠ Analysis failed. Check backend is running.';
-    try {
-      const errData = await err?.response?.json?.();
-      if (errData?.detail) msg = `⚠ ${errData.detail}`;
-    } catch { /* ignore */ }
+    console.error('previewMatchup error:', err);
+    let msg = `⚠ Analysis failed: ${err?.message || err}`;
     reportEmpty.textContent = msg;
     reportEmpty.style.display = 'block';
   }
 
+  // Complete and fade out progress bar
+  progressBar.classList.remove('animating');
+  progressBar.classList.add('complete');
+  setTimeout(() => {
+    progressContainer.style.display = 'none';
+    progressBar.className = 'progress-bar';
+    progressBar.style.width = '0%';
+  }, 400);
+
   btn.disabled = false;
   btn.textContent = '🔮 Preview Matchup';
+}
+
+async function submitMatchupFeedback() {
+  const text = document.getElementById('feedback-text').value.trim();
+  if (!text) return;
+  const playerDeck = document.getElementById('player-deck').value.split(',').map(s => s.trim()).filter(Boolean);
+  const oppDeck    = document.getElementById('opp-deck').value.split(',').map(s => s.trim()).filter(Boolean);
+  try {
+    await fetch(API + '/matchup/feedback', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ player_deck: playerDeck, opp_deck: oppDeck, feedback: text }),
+    });
+  } catch { /* best-effort */ }
+  document.getElementById('feedback-text').value = '';
+  document.getElementById('feedback-thanks').style.display = 'inline';
 }
 
 // ── Deck Lab ─────────────────────────────────────────────────────────────────
@@ -2060,10 +2137,10 @@ function renderBattle(b) {
   const cardEdgeClass  = isDraw ? 'bh-card-draw' : isWin ? 'bh-card-win' : 'bh-card-loss';
   const resultLabel    = isDraw ? 'DRAW' : isWin ? 'WIN' : 'LOSS';
 
-  const trophy = b.trophy_change;
+  const trophy = isDraw ? 0 : b.trophy_change;
   const trophyHtml = trophy != null
-    ? `<div class="bh-trophy" style="color:${trophy >= 0 ? 'var(--green)':'var(--red)'}">
-        ${trophy >= 0 ? '+':''}${trophy} 🏆
+    ? `<div class="bh-trophy" style="color:${trophy > 0 ? 'var(--green)' : trophy < 0 ? 'var(--red)' : 'var(--text3)'}">
+        ${trophy > 0 ? '+' : ''}${trophy} 🏆
        </div>`
     : '';
 
@@ -2071,6 +2148,11 @@ function renderBattle(b) {
   const oppName    = b.opponent_name || b.opponent_tag || 'Opponent';
   const playerTrophyBadge = b.player_trophies ? `<span class="bh-player-trophies">${b.player_trophies.toLocaleString()} 🏆</span>` : '';
   const oppTrophyBadge    = b.opponent_trophies ? `<span class="bh-player-trophies">${b.opponent_trophies.toLocaleString()} 🏆</span>` : '';
+
+  const playerPolBadge = (b.player_pol_rank && b.player_pol_rank <= 10000)
+    ? `<span class="bh-pol-rank">#${b.player_pol_rank.toLocaleString()}</span>` : '';
+  const oppPolBadge = (b.opponent_pol_rank && b.opponent_pol_rank <= 10000)
+    ? `<span class="bh-pol-rank">#${b.opponent_pol_rank.toLocaleString()}</span>` : '';
 
   const playerCards = playerDeck.slice(0, 8).map((name, i) => cardImg(name, playerImgs[i] || '')).join('');
   const oppCards    = opponentDeck.slice(0, 8).map((name, i) => cardImg(name, oppImgs[i]   || '')).join('');
@@ -2097,8 +2179,9 @@ function renderBattle(b) {
       <!-- Right: decks -->
       <div class="bh-right">
         <div class="bh-deck-block">
-          <div class="bh-player-label you">
+          <div class="bh-player-label ${isWin && !isDraw ? 'you' : 'opp'}">
             ${playerName}
+            ${playerPolBadge}
             ${playerTrophyBadge}
           </div>
           <div class="bh-cards">${playerCards}</div>
@@ -2107,7 +2190,7 @@ function renderBattle(b) {
         <div class="bh-vs-divider"><span class="bh-vs-text">VS</span></div>
 
         <div class="bh-deck-block">
-          <div class="bh-player-label opp">${oppName} ${oppTrophyBadge}</div>
+          <div class="bh-player-label ${!isWin && !isDraw ? 'you' : 'opp'}"><span class="bh-opp-link" onclick="loadOpponentHistory('${b.opponent_tag}')">${oppName}</span> ${oppPolBadge} ${oppTrophyBadge}</div>
           <div class="bh-cards">${oppCards}</div>
         </div>
 
@@ -2149,6 +2232,14 @@ async function loadBattleHistory() {
   }
 }
 
+async function loadOpponentHistory(oppTag) {
+  if (!oppTag) return;
+  playerTag = oppTag;
+  localStorage.setItem('cr_player_tag', oppTag);
+  updateSidebar({ tag: oppTag, name: oppTag, trophies: 0 });
+  await syncPlayer(oppTag);
+}
+
 async function syncAndReloadHistory() {
   if (!playerTag) { openTagModal(); return; }
   await syncPlayer(playerTag);
@@ -2186,6 +2277,8 @@ async function analyzeFromHistory(b) {
 
     const pImgs = typeof b.player_deck_imgs === 'string' ? JSON.parse(b.player_deck_imgs) : (b.player_deck_imgs || []);
     const oImgs = typeof b.opp_deck_imgs    === 'string' ? JSON.parse(b.opp_deck_imgs)    : (b.opp_deck_imgs    || []);
+    _playerDeckImgs = pImgs;
+    _oppDeckImgs    = oImgs;
     refreshDeckPreview('player-deck', 'player-deck-preview', pImgs);
     refreshDeckPreview('opp-deck',    'opp-deck-preview',    oImgs);
 

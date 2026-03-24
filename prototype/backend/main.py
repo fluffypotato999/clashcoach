@@ -22,10 +22,21 @@ from pydantic import BaseModel
 
 from analytics import compute_player_state
 from coaching_orchestrator import answer_coaching_question, generate_weekly_plan
-from cr_api import fetch_battle_log, fetch_player, normalise_battle, normalise_player
+from cr_api import (
+    fetch_battle_log,
+    fetch_cards,
+    fetch_player,
+    fetch_royaleapi_building_stats,
+    fetch_royaleapi_card_descriptions,
+    fetch_royaleapi_projectile_stats,
+    fetch_royaleapi_troop_stats,
+    normalise_battle,
+    normalise_player,
+)
 from database import (
     erase_player_data,
     export_player_data,
+    get_all_matchup_feedback,
     get_recent_battles,
     get_session_history,
     get_user,
@@ -33,6 +44,7 @@ from database import (
     save_battle,
     save_coaching_report,
     save_consent,
+    save_matchup_feedback,
     save_message,
     save_player_analytics,
     save_raw_snapshot,
@@ -42,6 +54,27 @@ from database import (
 load_dotenv()
 
 REASONING_PREVIEW_MAX = 200  # chars of extended thinking to surface in API response
+POL_RANK_DISPLAY_THRESHOLD = 10_000  # only show rank badge for players ranked this or better
+
+# ── Card metadata cache (populated on first matchup request) ──────────────────
+_card_cache: dict[str, dict] = {}  # name → {elixir: int, type: str}
+_evo_capable: set[str] = set()  # cards confirmed to have an evolution in the CR API
+_hero_capable: set[str] = set()  # cards confirmed to have a hero variant in the CR API
+_ability_cache: dict[str, str] = {}  # card name → verified ability description from wiki
+
+# Similarity thresholds for fuzzy matchup feedback retrieval
+FEEDBACK_EXACT_THRESHOLD = 0.75  # Jaccard ≥ 0.75 ≈ 6+ cards in common per side
+FEEDBACK_SIMILAR_THRESHOLD = 0.38  # Jaccard ≥ 0.38 ≈ 4+ cards in common per side
+MAX_FEEDBACK_EXACT = 4
+MAX_FEEDBACK_SIMILAR = 4
+
+# HTTP status codes used as named constants to satisfy PLR2004
+HTTP_STATUS_OK = 200
+HTTP_STATUS_OVERLOADED = 529
+NON_ATTACKING_HIT_SPEED_MS = 9000  # placeholder value CR API uses for non-attacking buildings
+
+WIKI_BASE = "https://clashroyale.fandom.com/wiki"
+WIKI_TIMEOUT = 8  # seconds
 
 app = FastAPI(title="ClashCoach AI API", version="0.1.0")
 
@@ -59,7 +92,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-client = anthropic.Anthropic(api_key=os.environ.get("ANTHROPIC_API_KEY"))
+client = anthropic.AsyncAnthropic(api_key=os.environ.get("ANTHROPIC_API_KEY"))
 
 # ─── System Prompts ────────────────────────────────────────────────────────────
 
@@ -106,7 +139,10 @@ while at equal elixir")
 5. If the player provided battle notes, use those as hard evidence of specific misplays
 
 SECONDARY SIGNAL — post-battle stats (use to SUPPORT reasoning, not replace it):
-- elixirLeaked > 1.5 = inefficient; > 3.0 = serious — flag which cards likely caused it
+- elixirLeaked: sitting at 10 elixir (capped) is "leaking". Leaking can be intentional \
+  (holding for a counter-push, waiting for a punish window). Only flag it as a problem if \
+  the context suggests the player had no reason to wait (e.g. they were losing tower HP \
+  while capped). > 3.0 elixir leaked in a losing game is more likely to be a problem.
 - Tower damage differential — confirms which player had more offensive pressure
 - Crown score — 3-0 means overwhelming push was not stopped; 1-0 means defensive grind
 
@@ -119,18 +155,260 @@ NON-NEGOTIABLE RULES:
 - Identify 1-2 opponent errors and tell the player the exact card + timing to punish them
 - Keep each field to 2-3 punchy sentences — no padding"""
 
-MATCHUP_PREVIEW_PROMPT = """You are an elite Clash Royale matchup theorist with encyclopedic \
-knowledge of every card, archetype, and meta interaction.
+MATCHUP_PREVIEW_PROMPT = """You are a top-ladder Clash Royale analyst coaching a player \
+before a match. Think and communicate exactly like Ian77: frame every play in terms of \
+what it forces from the opponent, what it costs them, and what that opens up next.
 
-Given two decks, produce a precise pre-battle matchup preview:
-- Win percentage MUST reflect optimal play from both sides and sum to exactly 100
-- Identify the archetype and win condition of each deck
-- Name specific cards in every sentence — never use vague terms like "their win condition"
-- Give concrete opening plays, elixir timings, and counter-placement cues
-- Pay special attention to evolution cards (evo) and hero cards — they disproportionately \
-swing matches and must be analysed in detail: what they enable, what they shut down, \
-and the exact timing to deploy them
-- Consider how elixir phases (1×, 2×, 3× / overtime) change the balance of power"""
+HOW TOP PLAYERS THINK (apply this throughout):
+- Every play forces something. Ask: what does this make the opponent spend, and is that \
+  elixir coming out of their counter to my win condition? "Forcing out their Log for 2e \
+  is a negative trade for them." Frame advice this way.
+- Constant pressure creates affordability gaps. If you pressure both lanes or in rapid \
+  succession, the opponent literally cannot afford to answer everything — exploit those \
+  gaps. "Abuse the fact that they can't afford everything if you pressure properly."
+- Chip accumulates. Small damage from abilities, split pushes, and support troops often \
+  exceeds the win condition itself. Note when chip is the real win condition.
+- Trading tower HP for elixir advantage is correct in the right context. If ignoring \
+  a threat to stay up in elixir lets you win the next exchange, say so explicitly — \
+  "all the damage they're getting is you staying up elixir for the counterpush."
+- Vary defensive responses. Against cycle decks, using different counters each rotation \
+  (e.g. troops one time, spell + cheap card the next) prevents the opponent from \
+  perfecting their offense and saves your counters at different cycle positions.
+- Passive plays exist. When you don't have key cards in hand, cycling cheap cards or \
+  dropping a building is correct — it gets you back to what you need faster.
+- Evo cycling is the early game priority. Play cheapest cards first to cycle to your \
+  evolution faster — don't over-commit until the evo is on deck.
+- Be aggressive when evolutions are in cycle, conservative when they're away. If you \
+  have your evo ready, you can afford to push harder because you know you can defend. \
+  When the evo is away, preserve it — don't waste it on a rotation where it won't win.
+- Splitting in the back > rushing at the bridge for swarm cards. Split forces the \
+  opponent to deal with two threats; a single cheap spell can no longer clear both sides.
+- Simultaneous offense + defense wins games. Playing a cheap defensive spell on one \
+  side while your win condition goes in the other lane is the most efficient use of elixir \
+  — the opponent has to decide which side to address.
+- Predictive spell placement. Anticipate where the opponent will play their next card \
+  and pre-place your spell to punish it before they commit.
+- Defensive spells are underused. A well-timed Poison or Fireball on a push is often \
+  better than trying to defend with troops alone — especially against spawner pushes or \
+  glass cannons stacked behind a tank.
+- Same-lane pressure punishes. If the opponent builds a push in one lane, counter-pushing \
+  the same lane (not the opposite) forces them to either defend or take damage while \
+  their own push is live.
+- Track which key defensive cards the opponent has spent. "They have no BB right now" \
+  or "they just used Valk — push before it cycles back." Tell the player which 1–2 cards \
+  to watch, and when the window opens after those are spent.
+- King tower activation is a named early goal. Against Hog or bridge spam, deliberately \
+  play cards that funnel the first push into the king tower — the passive tower bonus \
+  changes the entire defensive math for the rest of the game.
+- Double evo timing is the decisive push window. The moment both evos are ready \
+  simultaneously is the highest-value push in the game — commit fully at that moment \
+  rather than spreading them across separate rotations.
+- Cheap bait cards force expensive defensive decisions. Cards like Mother Witch, \
+  Skeleton Barrel, or WBs can force the opponent to use Cannon, Valk, or their key \
+  defensive unit on a cheap threat — making it unavailable for the actual win condition \
+  that follows. State which cheap card forces which expensive answer out of cycle.
+- Map the opponent's scarce answers against your threats. For each of your key threats, \
+  identify which opponent cards answer it — then check how many of your other threats \
+  demand those same cards. If one opponent card answers multiple of your threats, they \
+  must choose which to concede each rotation: Log cannot hit both Goblin Barrel and \
+  Princess; Executioner cannot cover both LH and Balloon; Valk cannot be on both sides \
+  at once. But there may be several such scarcity problems simultaneously — e.g. the \
+  opponent's Log is stretched across Barrel and Princess WHILE their Executioner is \
+  stretched across LH and Balloon AND their Valk is the only ground answer to two \
+  separate threats. Stack every scarcity problem you find and explain which threats \
+  the opponent will be forced to concede in each phase as a result. The more of these \
+  overlaps exist, the more lopsided the matchup — this analysis often reveals the true \
+  win % more accurately than elixir cost comparisons alone.
+- Identify structural gaps in your own deck. If a specific opponent card (e.g. Monk, \
+  Evo Bomber, Furnace) negates your usual strategy, state the adjusted plan explicitly \
+  — which cards you now rely on, what you avoid, and why that one card changes the game.
+- Predict opponent tendencies from their archetype. Cycle players rocket-cycle to close. \
+  Beatdown players commit to the back at double elixir. State what the opponent will \
+  predictably do in each phase so the player can exploit it before it happens.
+- Geometric placement matters. Note when a unit should be placed deep (far back) to \
+  avoid a building's splash, off-centre to avoid a Tornado pull, or in the pocket \
+  (protected tile) to dodge a Freeze + spell combination.
+- Identify structurally hard matchup windows. If the opponent's deck hard-counters a \
+  specific phase, state the adjusted game plan explicitly — e.g. play passively to avoid \
+  the bad matchup window, preserve the evo for the moment it can create a real advantage.
+- Protect key units from spell combinations. Note when high-value troops should be \
+  placed in a "pocket" position (protected tile) to avoid freeze + spell or double-spell \
+  removal.
+- Never sit on an evo waiting for the perfect moment. Use it when a reasonable opportunity \
+  arises — waiting for perfection often costs a full extra rotation. The only exception: \
+  holding one evo specifically for the double-evo window.
+- Commit the win condition when the opponent's best counter has just been confirmed spent. \
+  Tracking key cards isn't just defensive intel — the moment you see their top answer leave \
+  their hand is the window to go in.
+- Don't compound a mistake. When a play goes wrong, reset and cycle clean — spending more \
+  elixir immediately to "fix" the error is what turns a bad trade into a lost game.
+- Name the matchup's one tactical priority per phase. Every phase has a single most \
+  important objective: "force out their Snowball before committing Barrel," "bait the \
+  Log then send Barrel," "burn their Valk before the double-elixir push." Make every \
+  decision serve that one goal.
+- Win condition execution adapts to the opponent's specific defense, not just their \
+  archetype. GY + Poison instead of GY + tank when they have a Cannonier. Miner to the \
+  far corner when their Cannon is centrally placed. State the exact adjustment.
+- Recognize when you're being outcycled and respond. If the opponent is rotating through \
+  their answers faster than you can pressure, stop committing and cycle cheap cards to \
+  catch back up. Pushing while outcycled gifts them an elixir advantage on the counter.
+- Lane denial through placement. A building or cycle card placed in the opponent's \
+  preferred attack lane forces them to go the other side or waste elixir around it — \
+  use this proactively when you know their win condition wants a specific path.
+- Hover your counter before they commit. If you know the next card they're likely to \
+  play (based on archetype or cycle position), have your answer on the edge of your \
+  screen ready to drop instantly — a half-second faster response can prevent a hit \
+  entirely and costs no extra elixir.
+- Deliberately tanking a tower can be an active strategic choice. When a tower is \
+  critically low, some opponents choose to sacrifice it intentionally to force the \
+  game into a single-lane dynamic where they can stack their full deck in one lane \
+  uncontested. Identify when an opponent is doing this and shift your plan: \
+  match their remaining lane with relentless dual-lane pressure before they set up.
+- Early single-elixir damage is a prerequisite against decks that scale at double. \
+  If your deck is vulnerable to a specific double-elixir push or evo combo, you need \
+  a meaningful tower lead before it arrives — if you reach double elixir even, you \
+  will likely lose the long game. State this threshold explicitly and adjust \
+  single-elixir aggression accordingly.
+- Vary your defensive response every rotation. Against cycle decks and hog spam, \
+  using a different defensive pattern each cycle (troops one rotation, spell + \
+  cheap card the next, building the rotation after) prevents the opponent from \
+  optimizing their timing around your predictable answer and forces them to guess.
+- Opponent's hand is weakest immediately after a big commitment. When they drop a \
+  heavy push or use multiple answers at once, they have no cheap cards available \
+  for several seconds — that window is your best offensive opportunity. Count what \
+  they just spent and push before those cards cycle back.
+- A losing lane can still be a pressure tool. After losing a tower, the open lane \
+  becomes a fast pressure corridor — committing your win condition there forces the \
+  opponent to defend instead of building on their strong side. A lost tower isn't \
+  the end of the game if you pivot to exploiting the lane immediately.
+- Count to the key spell before committing your win condition. If you know the \
+  opponent's primary counter is a spell (Log, Zap, Fireball), track how many cards \
+  ago they last played it. Push when you're confident it's buried in their cycle, \
+  not after they've just used it — forced defensive spending is the best predictor \
+  of when their answer is out of reach.
+- Defensive spells must be applied to pushes, not saved for offense only. When the \
+  opponent runs a tank + support combo, dropping a poison or fireball on the support \
+  troops behind the tank — before they stack further — is often more efficient than \
+  defending with troops. A spell that clears the support at break-even elixir \
+  makes the remaining tank trivially easy to handle.
+- Relentless pressure wins against passive beatdown. If the opponent never sets up \
+  their heavy push because they are always defending, you win without needing a \
+  high-damage sequence. Quantify how long the opponent has gone without playing \
+  their main win condition — if they're being forced to constantly react, that is \
+  already a structural victory in tempo.
+- Vary win condition placement each cycle, not just each match. Placing a miner, \
+  drill, or barrel in the same spot multiple times in a row lets the opponent \
+  pre-position their counter for zero elixir cost. Shift placement by 1–2 tiles \
+  each cycle so their building or defensive unit must reposition, burning a \
+  defensive card or forcing a miss.
+
+LANGUAGE — use proper CR jargon and standard abbreviations:
+- Archetypes: beatdown, cycle, bridge spam, bait (log bait / spell bait), control, siege, \
+  spawner/Sim City, LavaLoon (ONLY if both Lava Hound AND Balloon are present — if Balloon \
+  is absent, say "Lava Hound chip" or "Lava Hound beatdown", never "LavaLoon")
+- Abbreviations: MK, NW, AQ, GK, SK, MM, LP, DP, Ebarbs, Valk, Skarmy, Hog, Loon, LJ, \
+  MA, Musk, 3M, LH, ID, BD, ED, RG (Royal Giant only — never RG for Royal Ghost, use \
+  "Ghost" instead), WBs, IT, EQ, GY, GB, BB, XBow, Ram, EWiz, IWiz, RR, \
+  EGiant — only abbreviate when unambiguous, use full name otherwise
+- Jargon: positive/negative elixir trade, punish, kiting, counterpush, chip, spell cycle, \
+  pig push, tank killer, glass cannon, splank, hard counter, leaking, AEC
+
+OUTPUT RULE: every sentence describes what the player should do or what they will face. \
+Never state card facts the player already knows. Verify internally using card data, output \
+only the strategic implication.
+- Wrong: "Cannon can't hit LH." Right: "You have no air stall — cycle to Musk before LH \
+  crosses the river."
+- Wrong: "FB deals splash." Right: "One FB rotation clears your NW and BD — don't stack \
+  them until you've burned their FB."
+
+VERIFICATION (internal, never output):
+- Before claiming any unit attacks another, verify targeting: ground-only units CANNOT \
+  hit air units, and air-only units CANNOT hit ground units. Ghost, Goblin Drill, \
+  Goblin Giant, most melee troops = ground-only. LavaPups, Minions, Bats, Balloon, \
+  Lava Hound = air. Never claim a ground-only troop "shreds", "kills", or "deals with" \
+  an air unit — it is mechanically impossible. Evo variants do not change targeting \
+  unless the VERIFIED ABILITY DESCRIPTION explicitly states otherwise.
+- Check card data before coverage claims. If a card hits air, spawns air-targeting units, \
+  or has splash — that deck has that coverage.
+- Check damage vs HP before saying a spell kills a unit.
+- Never reference cards not in the provided deck lists.
+- Verify elixir trade direction before every claim about elixir advantage. If the \
+  opponent's counter costs LESS than the player's win condition, the opponent profits \
+  on defense — that is a structural disadvantage for the player, not an advantage. \
+  E.g. a 5-elixir Executioner answering a 7-elixir LH is a +2 trade FOR THE OPPONENT. \
+  Never claim "the opponent will be low elixir after countering X" unless their counter \
+  actually costs MORE than X.
+- Verify that the player's win condition actually threatens the opponent's towers. A \
+  ground cycle/control deck can attack under an air beatdown threat — if the player's \
+  win condition is purely air and the opponent's offense is purely ground, neither \
+  directly answers the other: the opponent chips towers while the air push is forming. \
+  In these matchups the race favors whoever chips faster — calculate that honestly \
+  rather than assuming the air push dominates.
+- Win % must reflect the structural matchup, not the narrative of the play. If the \
+  opponent has a positive elixir trade on every key interaction AND a faster chip \
+  mechanism, the matchup is likely heavily unfavorable (30% or below) even if you can \
+  describe a scenario where the player wins.
+- For every key ranged or support card the opponent has (Executioner, Musk, MA, \
+  Zappies, Wizard, Firecracker, etc.), explicitly work out: what does the player \
+  spend to kill it, and is that a positive, neutral, or negative elixir trade? If the \
+  player cannot remove a support card without a heavily negative trade (e.g. Lightning \
+  on Zappies is -2e; Lightning + spell on Executioner is -4e or more), that support \
+  card effectively operates unchecked — it will shred every push the player makes. A \
+  single unchecked ranged support card can make a matchup nearly unwinnable regardless \
+  of the win condition. State this explicitly in the win_reasoning and adjust the \
+  win % accordingly. Also verify whether the player's spells are already committed \
+  elsewhere (e.g. if Lightning must always go on Phoenix, it is unavailable for \
+  Executioner) — double-committed spells leave one threat permanently unchecked.
+
+CYCLE TRACKING:
+- Name the 2–3 opponent cards that most directly stop the player's win condition. \
+  Tell the player to track those specifically — units and buildings matter more than spells.
+
+DECK INTEGRITY:
+- Only reference the exact 8 cards per deck. Never infer unlisted cards.
+- Archetype names must reflect ONLY the cards actually present. Never name a deck after a \
+  card it does not contain. Examples:
+  - Lava Hound deck with no Balloon → "Lava Hound chip deck" or "Lava Hound beatdown", \
+    NOT "LavaLoon" or "LavaLoon-style"
+  - Hog deck with no Ice Golem → "Hog cycle", NOT "Hog 2.6" (unless average elixir \
+    actually is 2.6 and it runs the standard supporting cards)
+  - Never append "-style" to an archetype name that includes absent cards.
+
+EVO/HERO ABILITIES — strict rule:
+- You will receive "VERIFIED ABILITY DESCRIPTIONS" for any evo/hero cards present, fetched \
+  from the CR wiki. Use ONLY those descriptions when explaining what an evo trait or hero \
+  ability does. Never use your training knowledge for ability descriptions — it is wrong.
+- If no verified description was fetched for a card, do NOT describe its ability mechanics. \
+  Only note it is an evo/hero variant that makes it stronger than the base card.
+
+BREVITY: 2–3 sentences per phase. Win % sums to 100. [EVO]/[HERO] card mechanics must be \
+woven into win_reasoning and the relevant phase sections — not isolated. \
+Never reference an evo/hero not tagged in the deck data."""
+
+PROMPT_REFINER_PROMPT = """You are a world-class Clash Royale analyst and prompt engineer. \
+Your job is to systematically improve an AI matchup coaching prompt toward the standard of \
+the best player in the world — someone who sees every elixir trade, every scarce answer, \
+every cycle window, and every phase transition before they happen.
+
+You will receive:
+1. The current MATCHUP_PREVIEW_PROMPT (the full system instruction used to generate analyses)
+2. A set of user feedback entries — each tagged with the matchup it came from
+
+Your task:
+- Identify SYSTEMATIC errors or gaps — patterns that appear across multiple feedback entries \
+  or represent a class of mistake the prompt consistently produces
+- Ignore one-off complaints or feedback that contradicts known card mechanics (those are \
+  user error, not prompt failure)
+- For each pattern, draft the EXACT rule text to add to the prompt — specific, actionable, \
+  card-mechanic-grounded, not vague advice
+- Flag the target section it belongs in (HOW TOP PLAYERS THINK, VERIFICATION, LANGUAGE, \
+  DECK INTEGRITY, CYCLE TRACKING, or a new section if needed)
+- Assess which existing rules are working well and should be preserved
+- Identify the single biggest gap between the current prompt and truly top-player-level \
+  analysis — the improvement that would move the needle most
+
+Be brutally honest. The current prompt is a starting point, not a finished product. \
+The goal is world-class analysis that a pro player would find genuinely useful."""
 
 META_ANALYST_PROMPT = """You are a Clash Royale meta analyst. Given trend data, provide
 actionable meta insights about:
@@ -179,12 +457,285 @@ class CoachingMessage(BaseModel):
 class MatchupRequest(BaseModel):
     player_deck: list[str]
     opp_deck: list[str]
+    player_card_levels: dict[str, int] = {}
+    opp_card_levels: dict[str, int] = {}
+    player_deck_imgs: list[str] = []  # used to detect evo/hero variants
+    opp_deck_imgs: list[str] = []
+
+
+class MatchupFeedbackRequest(BaseModel):
+    player_deck: list[str]
+    opp_deck: list[str]
+    feedback: str
+
+
+def _deck_jaccard(a: list[str], b: list[str]) -> float:
+    """Jaccard similarity between two card lists."""
+    sa, sb = set(a), set(b)
+    union = sa | sb
+    return len(sa & sb) / len(union) if union else 0.0
+
+
+def _matchup_sim(p1: list[str], o1: list[str], p2: list[str], o2: list[str]) -> float:
+    """Average Jaccard across both sides of a matchup pair."""
+    return (_deck_jaccard(p1, p2) + _deck_jaccard(o1, o2)) / 2
+
+
+async def _get_relevant_feedback(
+    player_deck: list[str], opp_deck: list[str]
+) -> tuple[list[str], list[str]]:
+    """Return (exact_feedback, similar_feedback) lists from persisted DB entries.
+
+    Exact  — Jaccard ≥ FEEDBACK_EXACT_THRESHOLD on both sides.
+    Similar — Jaccard ≥ FEEDBACK_SIMILAR_THRESHOLD but below exact.
+    """
+    all_entries = await get_all_matchup_feedback()
+    exact: list[tuple[float, str]] = []
+    similar: list[tuple[float, str]] = []
+
+    for entry in all_entries:
+        sim = _matchup_sim(player_deck, opp_deck, entry["player_deck"], entry["opp_deck"])
+        if sim >= FEEDBACK_EXACT_THRESHOLD:
+            exact.append((sim, entry["feedback"]))
+        elif sim >= FEEDBACK_SIMILAR_THRESHOLD:
+            similar.append((sim, entry["feedback"]))
+
+    exact.sort(key=lambda x: x[0], reverse=True)
+    similar.sort(key=lambda x: x[0], reverse=True)
+
+    return (
+        [fb for _, fb in exact[:MAX_FEEDBACK_EXACT]],
+        [fb for _, fb in similar[:MAX_FEEDBACK_SIMILAR]],
+    )
 
 
 class MetaTrendData(BaseModel):
     archetypes: list[dict]  # [{"name": str, "win_rate": float, "usage": float, "trend": float}]
     season: int
     trophy_range: str
+
+
+async def _build_card_cache() -> None:  # noqa: PLR0912, PLR0915
+    """
+    Merge card data from four sources into _card_cache:
+      1. royaleapi.github.io/cr-api-data/json/cards.json              → descriptions
+      2. royaleapi.github.io/cr-api-data/json/cards_stats_characters.json → targeting, HP, dmg, hit_speed, spawn
+      3. royaleapi.github.io/cr-api-data/json/cards_stats_building.json   → building HP, spawn
+      4. royaleapi.github.io/cr-api-data/json/cards_stats_projectile.json → spell AoE, dmg
+      5. api.clashroyale.com/v1/cards                                 → evo/hero icon URLs
+    """
+    import asyncio  # noqa: PLC0415
+
+    global _card_cache, _evo_capable, _hero_capable  # noqa: PLW0602, PLW0603
+
+    # ── Fetch all sources concurrently ────────────────────────────────────────
+    results = await asyncio.gather(
+        fetch_royaleapi_card_descriptions(),
+        fetch_royaleapi_troop_stats(),
+        fetch_royaleapi_building_stats(),
+        fetch_royaleapi_projectile_stats(),
+        fetch_cards(),
+        return_exceptions=True,
+    )
+    descs_raw, troops_raw, buildings_raw, projs_raw, cr_cards_raw = results
+
+    # ── 1. Seed cache from cards.json (names + descriptions) ─────────────────
+    sc_key_to_name: dict[str, str] = {}
+    if not isinstance(descs_raw, Exception):
+        for c in descs_raw:
+            name = c.get("name")
+            if not name:
+                continue
+            sc_key_to_name[c.get("sc_key", "")] = name
+            _card_cache[name] = {
+                "elixir": c.get("elixir"),
+                "rarity": c.get("rarity", ""),
+                "description": c.get("description", ""),
+                "type": c.get("type", ""),
+                "attacks_air": None,
+                "attacks_ground": None,
+                "is_air_unit": False,
+                "targets_buildings_only": False,
+                "hp_max": None,
+                "damage_max": None,
+                "hit_speed_ms": None,
+                "spawn_character": None,  # internal name of spawned unit
+                "spawn_attacks_air": None,  # does the spawned unit hit air?
+                "spawn_attacks_ground": None,
+                "spawn_is_air": None,
+            }
+
+    # ── 2. Build spawn-unit targeting lookup from troop stats ─────────────────
+    # internal_name → {attacks_air, attacks_ground, is_air}
+    spawn_targeting: dict[str, dict] = {}
+    if not isinstance(troops_raw, Exception):
+        for t in troops_raw:
+            internal = t.get("name", "")
+            if internal:
+                spawn_targeting[internal] = {
+                    "attacks_air": t.get("attacks_air", False),
+                    "attacks_ground": t.get("attacks_ground", True),
+                    "is_air": (t.get("flying_height") or 0) > 0,
+                }
+
+    # ── 3. Merge troop stats (targeting, HP, damage, hit_speed, spawn) ────────
+    def _apply_unit_stats(name: str, t: dict) -> None:
+        if name not in _card_cache:
+            return
+        hp_arr = t.get("hitpoints_per_level") or []
+        dmg_arr = t.get("damage_per_level") or []
+        spawn_char = t.get("spawn_character") or t.get("death_spawn_character")
+        spawn_tgt = spawn_targeting.get(spawn_char, {}) if spawn_char else {}
+        _card_cache[name].update(
+            {
+                "attacks_air": t.get("attacks_air", False),
+                "attacks_ground": t.get("attacks_ground", True),
+                "is_air_unit": (t.get("flying_height") or 0) > 0,
+                "targets_buildings_only": t.get("target_only_buildings", False),
+                "hp_max": hp_arr[-1] if hp_arr else None,
+                "damage_max": dmg_arr[-1] if dmg_arr else None,
+                "hit_speed_ms": t.get("hit_speed") or None,
+                "spawn_character": spawn_char,
+                "spawn_attacks_air": spawn_tgt.get("attacks_air"),
+                "spawn_attacks_ground": spawn_tgt.get("attacks_ground"),
+                "spawn_is_air": spawn_tgt.get("is_air"),
+            }
+        )
+
+    if not isinstance(troops_raw, Exception):
+        # Use first match per display name to avoid overwriting with duplicates
+        seen: set[str] = set()
+        for t in troops_raw:
+            name = t.get("name_en") or t.get("name")
+            if name and name not in seen:
+                _apply_unit_stats(name, t)
+                seen.add(name)
+
+    # ── 4. Merge building stats ────────────────────────────────────────────────
+    if not isinstance(buildings_raw, Exception):
+        seen_b: set[str] = set()
+        for b in buildings_raw:
+            name = b.get("name_en") or b.get("name")
+            if not name or name in seen_b:
+                continue
+            seen_b.add(name)
+            if name not in _card_cache:
+                continue
+            _apply_unit_stats(name, b)
+
+    # ── 5. Merge spell/projectile stats ───────────────────────────────────────
+    if not isinstance(projs_raw, Exception):
+        for p in projs_raw:
+            proj_name = p.get("name", "")
+            base_sc = proj_name.removesuffix("Spell")
+            display = sc_key_to_name.get(base_sc)
+            if not display or display not in _card_cache:
+                continue
+            dmg_arr = p.get("damage_per_level") or []
+            _card_cache[display].update(
+                {
+                    "attacks_air": p.get("aoe_to_air", False),
+                    "attacks_ground": p.get("aoe_to_ground", False),
+                    "is_air_unit": False,
+                    "damage_max": dmg_arr[-1] if dmg_arr else None,
+                }
+            )
+
+    # ── 6. CR API: evo/hero icon detection + authoritative elixir costs ──────
+    if not isinstance(cr_cards_raw, Exception):
+        for c in cr_cards_raw:
+            name = c.get("name")
+            if not name:
+                continue
+            icon = c.get("iconUrls", {})
+            if icon.get("evolutionMedium"):
+                _evo_capable.add(name)
+            if icon.get("heroMedium"):
+                _hero_capable.add(name)
+            # CR API elixirCost is always current — override community data
+            elixir_cost = c.get("elixirCost")
+            if elixir_cost and name in _card_cache:
+                _card_cache[name]["elixir"] = elixir_cost
+
+
+LIQUIPEDIA_BASE = "https://liquipedia.net/clashroyale"
+ABILITY_KEYWORDS = ("Champion Ability", "Ability", "Evolution", "Hero Ability", "Evo Trait")
+
+
+async def _extract_ability_from_html(html: str) -> str:
+    """Strip HTML tags and extract the first ability-related snippet."""
+    import re  # noqa: PLC0415
+
+    clean = re.sub(r"<[^>]+>", " ", html)
+    clean = re.sub(r"\s+", " ", clean)
+    for keyword in ABILITY_KEYWORDS:
+        idx = clean.find(keyword)
+        if idx != -1:
+            return clean[idx : idx + 300].strip()
+    return ""
+
+
+async def _fetch_ability_description(card_name: str) -> str:
+    """
+    Fetch the evo trait or hero/champion ability description.
+    Tries sources in order:
+      1. Fandom CR wiki  (https://clashroyale.fandom.com/wiki/<Name>)
+      2. Liquipedia      (https://liquipedia.net/clashroyale/<Name>_Evolution or <Name>)
+    Returns a concise verified description, or an empty string on failure.
+    Caches results to avoid repeat fetches per server lifetime.
+    """
+    if card_name in _ability_cache:
+        return _ability_cache[card_name]
+
+    slug = card_name.replace(" ", "_")
+
+    # Sources to try in order:
+    # 1. Liquipedia evo-specific page (most reliable, accessible server-side)
+    # 2. Liquipedia base card page
+    # 3. Fandom CR wiki (frequently returns 403 but worth trying)
+    # Note: royaleapi.com returns 403 for all server-side requests regardless of UA
+    sources = [
+        f"{LIQUIPEDIA_BASE}/{slug}_Evolution",
+        f"{LIQUIPEDIA_BASE}/{slug}",
+        f"{WIKI_BASE}/{slug}",
+    ]
+
+    async with httpx.AsyncClient(timeout=WIKI_TIMEOUT) as client:  # noqa: F821
+        for url in sources:
+            try:
+                r = await client.get(url, follow_redirects=True)
+                if r.status_code != HTTP_STATUS_OK:
+                    continue
+                desc = await _extract_ability_from_html(r.text)
+                if desc:
+                    _ability_cache[card_name] = desc
+                    return desc
+            except Exception:  # noqa: BLE001
+                continue
+
+    _ability_cache[card_name] = ""
+    return ""
+
+
+async def _fetch_abilities_for_deck(
+    card_names: list[str],
+    evo_set: list[str],
+    hero_set: list[str],
+) -> dict[str, str]:
+    """Fetch ability descriptions for all evo/hero cards in a deck concurrently."""
+    import asyncio  # noqa: PLC0415
+
+    targets = [c for c in card_names if c in evo_set or c in hero_set]
+    if not targets:
+        return {}
+    results = await asyncio.gather(
+        *[_fetch_ability_description(c) for c in targets], return_exceptions=True
+    )
+    return {
+        name: desc
+        for name, desc in zip(targets, results, strict=False)
+        if isinstance(desc, str) and desc
+    }
 
 
 # ─── Routes ────────────────────────────────────────────────────────────────────
@@ -319,7 +870,7 @@ async def analyze_battle(battle: BattleData):
         }
     ]
 
-    response = client.messages.create(
+    response = await client.messages.create(
         model="claude-sonnet-4-6",
         max_tokens=1200,
         system=BATTLE_ANALYST_PROMPT,
@@ -417,7 +968,7 @@ async def analyze_meta_trends(data: MetaTrendData):
     5. The single most important insight for competitive players
     """
 
-    response = client.messages.create(
+    response = await client.messages.create(
         model="claude-sonnet-4-6",
         max_tokens=3000,
         thinking={"type": "enabled", "budget_tokens": 2000},
@@ -445,11 +996,229 @@ async def analyze_meta_trends(data: MetaTrendData):
     }
 
 
+def _classify_card_variants(cards: list[str], img_urls: list[str]) -> tuple[list[str], list[str]]:
+    """Return (evo_cards, hero_cards) detected from CDN image URL paths."""
+    evo_cards = []
+    hero_cards = []
+    for name, url in zip(cards, img_urls, strict=False):
+        if "/cardheroes/" in url:
+            hero_cards.append(name)
+        elif "/cardevolutions/" in url:
+            evo_cards.append(name)
+    return evo_cards, hero_cards
+
+
+def _fmt_deck_with_meta(
+    cards: list[str],
+    levels: dict[str, int],
+    card_meta: dict[str, dict],
+    evo_cards: list[str],
+    hero_cards: list[str],
+) -> str:
+    """Format a deck as a readable string with elixir costs and variant tags."""
+    parts = []
+    for c in cards:
+        meta = card_meta.get(c, {})
+        elixir = meta.get("elixir")
+        elixir_str = f"{elixir}e" if elixir else "?e"
+        lvl = levels.get(c)
+        lvl_str = f" Lv{lvl}" if lvl else ""
+        tag = " [HERO]" if c in hero_cards else " [EVO]" if c in evo_cards else ""
+        parts.append(f"{c} ({elixir_str}{lvl_str}{tag})")
+    return ", ".join(parts)
+
+
 @app.post("/matchup/preview")
-async def preview_matchup(req: MatchupRequest):
-    """Pre-battle matchup analysis: win probability, game plans, elixir phase shifts."""
+async def preview_matchup(req: MatchupRequest):  # noqa: PLR0912, PLR0915
+    """Pre-battle matchup analysis: win probability, elixir phase shifts, key strategy."""
+    global _card_cache, _evo_capable, _hero_capable  # noqa: PLW0602, PLW0603
+
+    # ── Populate card stats cache (royaleapi.github.io + CR API) ─────────────
+    if not _card_cache:
+        try:  # noqa: SIM105
+            await _build_card_cache()
+        except Exception:  # noqa: BLE001
+            pass  # proceed with empty cache; card data will be omitted from context
+
+    # ── Detect evo / hero variants from image URLs, cross-checked against API ─
+    # Only tag a card as [EVO]/[HERO] if the CR API confirms that variant exists.
+    # This prevents Claude from hallucinating evolutions that don't exist in-game.
+    p_evos_raw, p_heroes_raw = _classify_card_variants(req.player_deck, req.player_deck_imgs)
+    o_evos_raw, o_heroes_raw = _classify_card_variants(req.opp_deck, req.opp_deck_imgs)
+
+    # If we have API data, filter to confirmed variants; otherwise trust URL detection
+    if _evo_capable or _hero_capable:
+        p_evos = [c for c in p_evos_raw if c in _evo_capable]
+        p_heroes = [c for c in p_heroes_raw if c in _hero_capable]
+        o_evos = [c for c in o_evos_raw if c in _evo_capable]
+        o_heroes = [c for c in o_heroes_raw if c in _hero_capable]
+    else:
+        p_evos, p_heroes = p_evos_raw, p_heroes_raw
+        o_evos, o_heroes = o_evos_raw, o_heroes_raw
+
+    p_deck_str = _fmt_deck_with_meta(
+        req.player_deck, req.player_card_levels, _card_cache, p_evos, p_heroes
+    )
+    o_deck_str = _fmt_deck_with_meta(
+        req.opp_deck, req.opp_card_levels, _card_cache, o_evos, o_heroes
+    )
+
+    # ── Card data section (targeting, HP, damage, description) ───────────────
+    all_deck_cards = dict.fromkeys(req.player_deck + req.opp_deck)
+    card_data_lines = []
+    for name in all_deck_cards:
+        meta = _card_cache.get(name, {})
+        parts = []
+
+        # Targeting — derived from royaleapi data; None means data unavailable
+        attacks_air = meta.get("attacks_air")
+        attacks_ground = meta.get("attacks_ground")
+        is_air = meta.get("is_air_unit", False)
+        buildings_only = meta.get("targets_buildings_only", False)
+
+        if is_air:
+            parts.append("AIR unit")
+        if buildings_only:
+            parts.append("targets buildings only")
+        if attacks_air is not None and attacks_ground is not None:
+            if attacks_air and attacks_ground:
+                parts.append("hits air+ground")
+            elif attacks_ground and not attacks_air:
+                parts.append("GROUND ONLY — cannot hit air")
+            elif attacks_air and not attacks_ground:
+                parts.append("hits air only")
+        elif attacks_air is None:
+            parts.append("targeting: unknown")
+
+        hp = meta.get("hp_max")
+        if hp:
+            parts.append(f"HP ~{hp:,}")
+
+        dmg = meta.get("damage_max")
+        if dmg:
+            parts.append(f"dmg ~{dmg:,}/hit")
+
+        hit_ms = meta.get("hit_speed_ms")
+        if (
+            hit_ms and hit_ms < NON_ATTACKING_HIT_SPEED_MS
+        ):  # 10000 = placeholder for non-attacking buildings
+            parts.append(f"hit speed {hit_ms / 1000:.1f}s")
+
+        # Spawn mechanics — crucial for buildings like Goblin Hut
+        spawn = meta.get("spawn_character")
+        if spawn:
+            s_air = meta.get("spawn_attacks_air")
+            s_gnd = meta.get("spawn_attacks_ground")
+            s_is_air = meta.get("spawn_is_air")
+            spawn_tgt = ""
+            if s_air and s_gnd:
+                spawn_tgt = "spawned units hit air+ground"
+            elif s_gnd and not s_air:
+                spawn_tgt = "spawned units hit ground only"
+            elif s_air and not s_gnd:
+                spawn_tgt = "spawned units hit air only"
+            if s_is_air:
+                spawn_tgt += " (AIR units)"
+            parts.append(f"spawns {spawn} — {spawn_tgt}" if spawn_tgt else f"spawns {spawn}")
+
+        desc = meta.get("description", "")
+        if desc:
+            parts.append(f'"{desc}"')
+
+        line = f"- {name}: {', '.join(parts)}" if parts else f"- {name}: (no data)"
+        card_data_lines.append(line)
+
+    card_data_block = (
+        "\n\nCard data (royaleapi.github.io + CR API — ground truth for every claim):\n"
+        + "\n".join(card_data_lines)
+    )
+
+    # ── Evo/hero context ──────────────────────────────────────────────────────
+    all_evo_cards = list(dict.fromkeys(p_evos + o_evos))
+    all_hero_cards = list(dict.fromkeys(p_heroes + o_heroes))
+    all_evos_labeled = [f"{c} (player)" for c in p_evos] + [f"{c} (opponent)" for c in o_evos]
+    all_heroes_labeled = [f"{c} (player)" for c in p_heroes] + [f"{c} (opponent)" for c in o_heroes]
+
+    if all_evo_cards or all_hero_cards:
+        # Fetch verified ability descriptions from CR wiki concurrently
+        all_variant_cards = all_evo_cards + all_hero_cards
+        ability_descs = await _fetch_abilities_for_deck(
+            all_variant_cards, all_evo_cards, all_hero_cards
+        )
+
+        evo_lines = []
+        if all_evos_labeled:
+            evo_lines.append(f"  Evolutions in use: {', '.join(all_evos_labeled)}")
+        if all_heroes_labeled:
+            evo_lines.append(f"  Heroes/Champions in use: {', '.join(all_heroes_labeled)}")
+        evo_hero_note = "\n\nEvo/hero cards confirmed from CR API data:\n" + "\n".join(evo_lines)
+
+        if ability_descs:
+            evo_hero_note += (
+                "\n\nVERIFIED ABILITY DESCRIPTIONS (sourced from CR wiki — use ONLY these, "
+                "never your training knowledge, when describing what these cards do):\n"
+            )
+            for card, desc in ability_descs.items():
+                variant = "EVO" if card in all_evo_cards else "HERO/CHAMPION"
+                evo_hero_note += f"  [{variant}] {card}: {desc}\n"
+        else:
+            evo_hero_note += (
+                "\n\nAbility descriptions could not be fetched for these cards. "
+                "Do NOT describe their evo/hero mechanics — only note their presence "
+                "and that their variant makes them stronger than the base card."
+            )
+    else:
+        evo_hero_note = (
+            "\n\nNo evolution or hero card variants are present in either deck. "
+            "Do NOT reference any evolutions or heroes in your analysis."
+        )
+
+    if _evo_capable:
+        evo_hero_note += (
+            f"\n\nComplete list of cards with evolutions (CR API): "
+            f"{', '.join(sorted(_evo_capable))}. "
+            "Do not reference an evolution for any card not on this list."
+        )
+    if _hero_capable:
+        evo_hero_note += (
+            f"\n\nComplete list of cards with hero variants (CR API): "
+            f"{', '.join(sorted(_hero_capable))}. "
+            "Do not reference a hero variant for any card not on this list."
+        )
+
+    player_card_list = ", ".join(req.player_deck)
+    opp_card_list = ", ".join(req.opp_deck)
+
+    # Retrieve persisted feedback: exact matches + similar matchups
+    exact_fb, similar_fb = await _get_relevant_feedback(req.player_deck, req.opp_deck)
+    feedback_block = ""
+    if exact_fb or similar_fb:
+        lines = [
+            "\n\nFEEDBACK FROM PREVIOUS MATCHUP ANALYSES:",
+            "Weigh each point against your own card-data analysis. Incorporate feedback that "
+            "aligns with what the cards show. Discard any point that contradicts clear mechanics "
+            "(wrong targeting, inverted elixir trades, incorrect card interactions) — the cards "
+            "are always authoritative over user opinion.",
+        ]
+        if exact_fb:
+            lines.append("\nFrom this exact matchup:")
+            lines.extend(f"  - {fb}" for fb in exact_fb)
+        if similar_fb:
+            lines.append(
+                "\nFrom similar matchups (deck compositions differ slightly — only apply "
+                "where the overlapping cards make the point relevant):"
+            )
+            lines.extend(f"  - {fb}" for fb in similar_fb)
+        feedback_block = "\n".join(lines)
+
     deck_context = (
-        f"Player deck: {', '.join(req.player_deck)}\nOpponent deck: {', '.join(req.opp_deck)}"
+        f"EXACT CARDS IN PLAYER DECK (8 cards, no others exist): {player_card_list}\n"
+        f"EXACT CARDS IN OPPONENT DECK (8 cards, no others exist): {opp_card_list}\n\n"
+        f"Player deck (with elixir/level/variant): {p_deck_str}\n"
+        f"Opponent deck (with elixir/level/variant): {o_deck_str}"
+        f"{card_data_block}"
+        f"{evo_hero_note}"
+        f"{feedback_block}"
     )
 
     tools = [
@@ -463,92 +1232,85 @@ async def preview_matchup(req: MatchupRequest):
                         "type": "integer",
                         "description": (
                             "Player deck win % (0–100) assuming optimal play from both sides. "
-                            "Opponent win % = 100 minus this value."
+                            "Opponent win % = 100 minus this value. "
+                            "50 is valid for genuinely even matchups."
+                        ),
+                    },
+                    "win_reasoning": {
+                        "type": "string",
+                        "description": (
+                            "2 sentences: name both archetypes, state the structural elixir "
+                            "advantage one holds (cycle speed, counter cost, air coverage), "
+                            "and the one card interaction that decides the %. "
+                            "If [EVO]/[HERO] cards are present, state how that variant "
+                            "specifically shifts the % vs the base version."
                         ),
                     },
                     "matchup_label": {
                         "type": "string",
                         "description": (
-                            "Short phrase: both archetype names + advantage summary, "
-                            "e.g. 'Hog 2.6 Cycle vs Golem Night Witch — slight cycle advantage'"
+                            "Short phrase: both archetype names derived from the actual cards "
+                            "listed + one-word advantage. "
+                            "e.g. 'Hog 2.6 vs Lava Hound Beatdown — slight cycle favour'. "
+                            "Never use an archetype name that includes cards not in the deck."
                         ),
                     },
-                    "player_game_plan": {
+                    "single_elixir": {
                         "type": "string",
                         "description": (
-                            "2–3 sentences: opening card to play, early tempo goal, "
-                            "what win condition to cycle toward and when to commit — name every card"
-                        ),
-                    },
-                    "opp_game_plan": {
-                        "type": "string",
-                        "description": (
-                            "2–3 sentences: how the opponent's deck should approach this matchup "
-                            "— opening, tempo, key timing windows — name every card"
-                        ),
-                    },
-                    "player_threats": {
-                        "type": "string",
-                        "description": (
-                            "2–3 cards in the opponent's deck that most threaten the player: "
-                            "name the card, why it's dangerous in this matchup, correct counter"
-                        ),
-                    },
-                    "opp_threats": {
-                        "type": "string",
-                        "description": (
-                            "2–3 cards in the player's deck that most threaten the opponent: "
-                            "name each card and why it's a problem for their deck"
+                            "2–3 sentences. What is the correct opener and why. "
+                            "What opponent response to expect and how to answer it. "
+                            "End with: passive defence, scout with cheap cards, or apply pressure "
+                            "— and what elixir position that creates for double elixir."
                         ),
                     },
                     "double_elixir": {
                         "type": "string",
                         "description": (
-                            "How the matchup shifts at 2× elixir — which deck benefits more "
-                            "from faster cycling, what new pressure becomes available, key cards"
+                            "2–3 sentences. Who has structural advantage and why. "
+                            "Name which cards can realistically be stacked after defending "
+                            "each opponent rotation — account for simultaneous spending. "
+                            "State whether accepting chip damage to build elixir is correct."
                         ),
                     },
                     "triple_elixir": {
                         "type": "string",
                         "description": (
-                            "How the matchup plays out at 3× elixir / overtime — who wins the "
-                            "attrition battle, what win condition dominates, key cards to deploy"
-                        ),
-                    },
-                    "evo_hero_impact": {
-                        "type": "string",
-                        "description": (
-                            "Detailed analysis of any evolution (evo) or hero cards in either deck. "
-                            "Explain exactly how each changes this matchup: what they enable, "
-                            "what they shut down, and the precise timing to deploy them. "
-                            "If neither deck contains evo or hero cards, state that clearly."
+                            "2–3 sentences. Which deck wins the all-in and why. "
+                            "Name the decisive cards and the correct commitment. "
+                            "Tower trading — accept damage one side to guarantee the other — "
+                            "state if it applies here."
                         ),
                     },
                 },
                 "required": [
                     "player_win_pct",
+                    "win_reasoning",
                     "matchup_label",
-                    "player_game_plan",
-                    "opp_game_plan",
-                    "player_threats",
-                    "opp_threats",
+                    "single_elixir",
                     "double_elixir",
                     "triple_elixir",
-                    "evo_hero_impact",
                 ],
             },
         }
     ]
 
     try:
-        response = client.messages.create(
+        response = await client.messages.create(
             model="claude-sonnet-4-6",
-            max_tokens=1600,
+            max_tokens=1200,
             system=MATCHUP_PREVIEW_PROMPT,
             tools=tools,
             tool_choice={"type": "tool", "name": "generate_matchup_preview"},
             messages=[{"role": "user", "content": deck_context}],
         )
+    except anthropic.APIStatusError as exc:
+        if exc.status_code == HTTP_STATUS_OVERLOADED:
+            raise HTTPException(
+                status_code=503,
+                detail="Anthropic's servers are overloaded right now — try again in a few seconds.",
+            ) from exc
+        raise HTTPException(status_code=502, detail=f"Claude API error: {exc}") from exc
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(status_code=502, detail=f"Claude API error: {exc}") from exc
 
@@ -565,6 +1327,174 @@ async def preview_matchup(req: MatchupRequest):
             }
 
     raise HTTPException(status_code=500, detail="Failed to generate matchup preview")
+
+
+@app.post("/matchup/feedback")
+async def submit_matchup_feedback(req: MatchupFeedbackRequest):
+    """Persist user feedback to SQLite. Retrieved via fuzzy similarity on next analysis."""
+    text = req.feedback.strip()
+    if not text:
+        return {"status": "ok"}
+    await save_matchup_feedback(req.player_deck, req.opp_deck, text)
+    return {"status": "ok"}
+
+
+MIN_FEEDBACK_FOR_REFINEMENT = 3  # minimum entries needed to find patterns
+
+
+@app.post("/admin/refine-prompt")
+async def refine_prompt():
+    """
+    Analyse all stored matchup feedback with claude-opus-4-6 and return
+    concrete suggested rule additions/changes to MATCHUP_PREVIEW_PROMPT.
+    Returns structured suggestions for human review — nothing is auto-applied.
+    """
+    all_feedback = await get_all_matchup_feedback()
+    if len(all_feedback) < MIN_FEEDBACK_FOR_REFINEMENT:
+        return {
+            "status": "insufficient_data",
+            "feedback_count": len(all_feedback),
+            "minimum_required": MIN_FEEDBACK_FOR_REFINEMENT,
+            "message": (
+                f"Need at least {MIN_FEEDBACK_FOR_REFINEMENT} feedback entries to identify "
+                f"patterns. Currently have {len(all_feedback)}."
+            ),
+        }
+
+    # Format feedback entries with matchup context
+    feedback_lines = []
+    for i, entry in enumerate(all_feedback, 1):
+        p = ", ".join(entry["player_deck"])
+        o = ", ".join(entry["opp_deck"])
+        feedback_lines.append(
+            f"[{i}] Matchup — Player: {p} vs Opponent: {o}\n    Feedback: {entry['feedback']}"
+        )
+    feedback_block = "\n\n".join(feedback_lines)
+
+    user_message = f"""Here is the current MATCHUP_PREVIEW_PROMPT:
+
+---
+{MATCHUP_PREVIEW_PROMPT}
+---
+
+Here are {len(all_feedback)} user feedback entries collected from real matchup analyses:
+
+{feedback_block}
+
+Analyse these feedback entries against the current prompt. Identify systematic patterns, \
+draft concrete rule improvements, and assess the biggest gap between this prompt and \
+truly top-player-level analysis."""
+
+    refinement_tool = {
+        "name": "generate_prompt_refinements",
+        "description": "Structured prompt improvement suggestions based on feedback analysis",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "patterns": {
+                    "type": "array",
+                    "description": "Systematic errors or gaps found across multiple feedback entries",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "title": {
+                                "type": "string",
+                                "description": "Short name for this pattern (e.g. 'Elixir trade direction inversion')",
+                            },
+                            "description": {
+                                "type": "string",
+                                "description": "What systematic error this pattern represents and how often it appears",
+                            },
+                            "suggested_rule": {
+                                "type": "string",
+                                "description": "Exact rule text to add to the prompt — specific, actionable, ready to paste in",
+                            },
+                            "target_section": {
+                                "type": "string",
+                                "description": "Which section of MATCHUP_PREVIEW_PROMPT to add this to",
+                            },
+                            "supporting_feedback_indices": {
+                                "type": "array",
+                                "items": {"type": "integer"},
+                                "description": "1-based indices of the feedback entries that support this pattern",
+                            },
+                            "priority": {
+                                "type": "string",
+                                "enum": ["critical", "high", "medium"],
+                                "description": "How much this would improve analysis quality",
+                            },
+                        },
+                        "required": [
+                            "title",
+                            "description",
+                            "suggested_rule",
+                            "target_section",
+                            "supporting_feedback_indices",
+                            "priority",
+                        ],
+                    },
+                },
+                "unreliable_feedback_indices": {
+                    "type": "array",
+                    "items": {"type": "integer"},
+                    "description": "1-based indices of feedback entries that appear to contradict card mechanics or are likely user error",
+                },
+                "rules_working_well": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "Existing prompt rules that are clearly doing their job — preserve these",
+                },
+                "biggest_gap": {
+                    "type": "string",
+                    "description": "The single most impactful improvement needed to reach top-player-level analysis",
+                },
+                "overall_assessment": {
+                    "type": "string",
+                    "description": "Honest overall assessment of where the prompt stands and the path to world-class quality",
+                },
+            },
+            "required": [
+                "patterns",
+                "unreliable_feedback_indices",
+                "rules_working_well",
+                "biggest_gap",
+                "overall_assessment",
+            ],
+        },
+    }
+
+    try:
+        response = await client.messages.create(
+            model="claude-opus-4-6",
+            max_tokens=4000,
+            system=PROMPT_REFINER_PROMPT,
+            tools=[refinement_tool],
+            tool_choice={"type": "tool", "name": "generate_prompt_refinements"},
+            messages=[{"role": "user", "content": user_message}],
+        )
+    except anthropic.APIStatusError as exc:
+        if exc.status_code == HTTP_STATUS_OVERLOADED:
+            raise HTTPException(
+                status_code=503,
+                detail="Anthropic's servers are overloaded right now — try again in a few seconds.",
+            ) from exc
+        raise HTTPException(status_code=502, detail=f"Claude API error: {exc}") from exc
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=502, detail=f"Claude API error: {exc}") from exc
+
+    for block in response.content:
+        if block.type == "tool_use":
+            result = block.input
+            tokens = response.usage.input_tokens + response.usage.output_tokens
+            return {
+                "status": "success",
+                "feedback_count": len(all_feedback),
+                "model": response.model,
+                "tokens_used": tokens,
+                "refinements": result,
+            }
+
+    raise HTTPException(status_code=500, detail="Failed to generate refinements")
 
 
 GAME_MODE_LABELS = {
@@ -734,7 +1664,7 @@ async def analyze_deck(
     )
 
     try:
-        response = client.messages.create(
+        response = await client.messages.create(
             model="claude-sonnet-4-6",
             max_tokens=1200,
             system=DECK_ANALYST_PROMPT,
@@ -742,6 +1672,13 @@ async def analyze_deck(
             tool_choice={"type": "tool", "name": "generate_deck_report"},
             messages=[{"role": "user", "content": prompt}],
         )
+    except anthropic.APIStatusError as exc:
+        if exc.status_code == HTTP_STATUS_OVERLOADED:
+            raise HTTPException(
+                status_code=503,
+                detail="Anthropic's servers are overloaded right now — try again in a few seconds.",
+            ) from exc
+        raise HTTPException(status_code=502, detail=f"Claude API error: {exc}") from exc
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(status_code=502, detail=f"Claude API error: {exc}") from exc
 
@@ -943,10 +1880,12 @@ async def sync_player(player_tag: str):
     await upsert_user(tag, profile["name"], profile["trophies"])
 
     # 4. Normalise + store battles (Tier 2 — deduped by ID)
+    # globalRank is included per team entry in the CR API battle log,
+    # so player_pol_rank and opponent_pol_rank come directly from normalise_battle.
+    normalised_battles = [normalise_battle(raw, tag) for raw in raw_battles]
     battles_added = 0
     battles_skipped = 0
-    for raw in raw_battles:
-        normalised = normalise_battle(raw, tag)
+    for normalised in normalised_battles:
         if normalised is None:
             battles_skipped += 1
             continue
@@ -985,6 +1924,8 @@ async def sync_player(player_tag: str):
                     ),
                     "opp_tower_damage_taken": normalised.get("opp_tower_damage_taken", 0),
                     "opponent_trophies": normalised.get("opponent_trophies", 0),
+                    "player_pol_rank": normalised.get("player_pol_rank"),
+                    "opponent_pol_rank": normalised.get("opponent_pol_rank"),
                 },
             )
             battles_added += 1

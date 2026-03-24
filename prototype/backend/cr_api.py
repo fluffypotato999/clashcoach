@@ -12,6 +12,7 @@ from urllib.parse import quote
 import httpx
 
 CR_API_BASE = "https://api.clashroyale.com/v1"
+ROYALE_API_DATA_BASE = "https://royaleapi.github.io/cr-api-data/json"
 REQUEST_TIMEOUT = 10  # seconds
 MIN_DECK_CARDS = 4  # battles with fewer cards are incomplete
 EVO_LEVEL_HERO = 2  # evolutionLevel=2 → hero variant of an evolution card
@@ -28,6 +29,52 @@ def _encode_tag(tag: str) -> str:
 
 
 # ── API calls ─────────────────────────────────────────────────────────────────
+
+
+async def fetch_cards() -> list[dict]:
+    """GET /cards — full card catalogue with elixir costs and evo/hero icon URLs."""
+    url = f"{CR_API_BASE}/cards"
+    async with httpx.AsyncClient(timeout=REQUEST_TIMEOUT) as client:
+        r = await client.get(url, headers=_headers())
+        r.raise_for_status()
+        data = r.json()
+        return data if isinstance(data, list) else data.get("items", [])
+
+
+async def fetch_royaleapi_card_descriptions() -> list[dict]:
+    """cards.json — display names, descriptions, sc_key, elixir costs."""
+    url = f"{ROYALE_API_DATA_BASE}/cards.json"
+    async with httpx.AsyncClient(timeout=REQUEST_TIMEOUT) as client:
+        r = await client.get(url)
+        r.raise_for_status()
+        return r.json()
+
+
+async def fetch_royaleapi_troop_stats() -> list[dict]:
+    """cards_stats_characters.json — targeting flags, HP/damage per level."""
+    url = f"{ROYALE_API_DATA_BASE}/cards_stats_characters.json"
+    async with httpx.AsyncClient(timeout=REQUEST_TIMEOUT) as client:
+        r = await client.get(url)
+        r.raise_for_status()
+        return r.json()
+
+
+async def fetch_royaleapi_projectile_stats() -> list[dict]:
+    """cards_stats_projectile.json — spell AoE targeting, damage per level."""
+    url = f"{ROYALE_API_DATA_BASE}/cards_stats_projectile.json"
+    async with httpx.AsyncClient(timeout=REQUEST_TIMEOUT) as client:
+        r = await client.get(url)
+        r.raise_for_status()
+        return r.json()
+
+
+async def fetch_royaleapi_building_stats() -> list[dict]:
+    """cards_stats_building.json — building HP, spawn character + interval."""
+    url = f"{ROYALE_API_DATA_BASE}/cards_stats_building.json"
+    async with httpx.AsyncClient(timeout=REQUEST_TIMEOUT) as client:
+        r = await client.get(url)
+        r.raise_for_status()
+        return r.json()
 
 
 async def fetch_player(tag: str) -> dict:
@@ -175,6 +222,9 @@ def normalise_battle(raw: dict, player_tag: str) -> dict | None:
     player_tower_dmg = _tower_damage_taken(player_entry)
     opp_tower_dmg = _tower_damage_taken(opp_entry)
 
+    player_global_rank = player_entry.get("globalRank")
+    opp_global_rank = opp_entry.get("globalRank")
+
     return {
         "id": battle_id,
         "player_tag": player_tag if player_tag.startswith("#") else f"#{player_tag}",
@@ -205,6 +255,8 @@ def normalise_battle(raw: dict, player_tag: str) -> dict | None:
         "opp_princess_towers_remaining": opp_tower_dmg["princess_towers_remaining"],
         "opp_tower_damage_taken": opp_tower_dmg["total_damage_taken"],
         "opponent_trophies": opp_entry.get("startingTrophies", 0),
+        "player_pol_rank": player_global_rank,
+        "opponent_pol_rank": opp_global_rank,
     }
 
 

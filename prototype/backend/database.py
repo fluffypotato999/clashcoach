@@ -64,6 +64,8 @@ async def init_db():
                 opp_princess_towers_remaining    INTEGER DEFAULT 2,
                 opp_tower_damage_taken     INTEGER DEFAULT 0,
                 opponent_trophies          INTEGER DEFAULT 0,
+                player_pol_rank            INTEGER DEFAULT NULL,
+                opponent_pol_rank          INTEGER DEFAULT NULL,
                 played_at       TEXT NOT NULL,
                 FOREIGN KEY (player_tag) REFERENCES users(player_tag)
             );
@@ -145,6 +147,15 @@ async def init_db():
                 snapshot_at TEXT NOT NULL
             );
 
+            -- Matchup feedback: persisted across restarts, used for fuzzy retrieval
+            CREATE TABLE IF NOT EXISTS matchup_feedback (
+                id           TEXT PRIMARY KEY,
+                player_deck  TEXT NOT NULL,  -- JSON array, sorted
+                opp_deck     TEXT NOT NULL,  -- JSON array, sorted
+                feedback     TEXT NOT NULL,
+                created_at   TEXT NOT NULL
+            );
+
             CREATE INDEX IF NOT EXISTS idx_battles_tag    ON battles(player_tag);
             CREATE INDEX IF NOT EXISTS idx_reports_tag    ON coaching_reports(player_tag);
             CREATE INDEX IF NOT EXISTS idx_sessions_tag   ON coaching_sessions(player_tag);
@@ -171,6 +182,8 @@ async def init_db():
             ("opp_princess_towers_remaining", "INTEGER DEFAULT 2"),
             ("opp_tower_damage_taken", "INTEGER DEFAULT 0"),
             ("opponent_trophies", "INTEGER DEFAULT 0"),
+            ("player_pol_rank", "INTEGER DEFAULT NULL"),
+            ("opponent_pol_rank", "INTEGER DEFAULT NULL"),
         ]:
             try:
                 await db.execute(f"ALTER TABLE battles ADD COLUMN {col} {definition}")
@@ -216,7 +229,7 @@ async def save_battle(battle_id: str, battle_data: dict) -> str:
     async with get_db() as db:
         await db.execute(
             """
-            INSERT OR IGNORE INTO battles
+            INSERT INTO battles
             (id, player_tag, player_name, opponent_tag, opponent_name,
              player_deck, opponent_deck, result,
              crowns_earned, crowns_lost, duration_sec, trophy_change,
@@ -225,8 +238,11 @@ async def save_battle(battle_id: str, battle_data: dict) -> str:
              elixir_leaked, opp_elixir_leaked,
              player_king_hp, player_princess_towers_remaining, player_tower_damage_taken,
              opp_king_hp, opp_princess_towers_remaining, opp_tower_damage_taken,
-             opponent_trophies, played_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             opponent_trophies, player_pol_rank, opponent_pol_rank, played_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET
+                player_pol_rank   = excluded.player_pol_rank,
+                opponent_pol_rank = excluded.opponent_pol_rank
         """,
             (
                 battle_id,
@@ -256,6 +272,8 @@ async def save_battle(battle_id: str, battle_data: dict) -> str:
                 battle_data.get("opp_princess_towers_remaining", 2),
                 battle_data.get("opp_tower_damage_taken", 0),
                 battle_data.get("opponent_trophies", 0),
+                battle_data.get("player_pol_rank"),
+                battle_data.get("opponent_pol_rank"),
                 played_at,
             ),
         )
@@ -464,6 +482,40 @@ async def purge_expired_snapshots():
     async with get_db() as db:
         await db.execute("DELETE FROM raw_snapshots WHERE expires_at < ?", (now,))
         await db.commit()
+
+
+async def save_matchup_feedback(player_deck: list, opp_deck: list, feedback: str):
+    """Persist a single matchup feedback entry. Decks are sorted before storage."""
+    now = datetime.now(UTC).isoformat()
+    async with get_db() as db:
+        await db.execute(
+            "INSERT INTO matchup_feedback (id, player_deck, opp_deck, feedback, created_at) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (
+                str(uuid.uuid4()),
+                json.dumps(sorted(player_deck)),
+                json.dumps(sorted(opp_deck)),
+                feedback,
+                now,
+            ),
+        )
+        await db.commit()
+
+
+async def get_all_matchup_feedback() -> list[dict]:
+    """Return all stored feedback rows as dicts with parsed deck lists."""
+    async with get_db() as db:
+        rows = await db.execute_fetchall(
+            "SELECT player_deck, opp_deck, feedback FROM matchup_feedback ORDER BY created_at"
+        )
+    return [
+        {
+            "player_deck": json.loads(r["player_deck"]),
+            "opp_deck": json.loads(r["opp_deck"]),
+            "feedback": r["feedback"],
+        }
+        for r in rows
+    ]
 
 
 async def export_player_data(player_tag: str) -> dict:
