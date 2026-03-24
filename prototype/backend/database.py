@@ -116,6 +116,7 @@ async def init_db():
                 player_deck  TEXT NOT NULL,  -- JSON array, sorted
                 opp_deck     TEXT NOT NULL,  -- JSON array, sorted
                 feedback     TEXT NOT NULL,
+                source       TEXT DEFAULT 'human',  -- 'human' | 'opus_critique'
                 created_at   TEXT NOT NULL
             );
 
@@ -149,6 +150,13 @@ async def init_db():
                 await db.commit()
             except Exception:  # noqa: BLE001
                 pass  # column already exists
+
+        # Migrations for matchup_feedback table
+        try:
+            await db.execute("ALTER TABLE matchup_feedback ADD COLUMN source TEXT DEFAULT 'human'")
+            await db.commit()
+        except Exception:  # noqa: BLE001, SIM105
+            pass  # column already exists
 
         print(f"✅ SQLite DB ready at {DB_PATH}")
 
@@ -335,18 +343,21 @@ async def purge_expired_snapshots():
         await db.commit()
 
 
-async def save_matchup_feedback(player_deck: list, opp_deck: list, feedback: str):
+async def save_matchup_feedback(
+    player_deck: list, opp_deck: list, feedback: str, source: str = "human"
+):
     """Persist a single matchup feedback entry. Decks are sorted before storage."""
     now = datetime.now(UTC).isoformat()
     async with get_db() as db:
         await db.execute(
-            "INSERT INTO matchup_feedback (id, player_deck, opp_deck, feedback, created_at) "
-            "VALUES (?, ?, ?, ?, ?)",
+            "INSERT INTO matchup_feedback (id, player_deck, opp_deck, feedback, source, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
             (
                 str(uuid.uuid4()),
                 json.dumps(sorted(player_deck)),
                 json.dumps(sorted(opp_deck)),
                 feedback,
+                source,
                 now,
             ),
         )
@@ -357,16 +368,28 @@ async def get_all_matchup_feedback() -> list[dict]:
     """Return all stored feedback rows as dicts with parsed deck lists."""
     async with get_db() as db:
         rows = await db.execute_fetchall(
-            "SELECT player_deck, opp_deck, feedback FROM matchup_feedback ORDER BY created_at"
+            "SELECT player_deck, opp_deck, feedback, source FROM matchup_feedback ORDER BY created_at"
         )
     return [
         {
             "player_deck": json.loads(r["player_deck"]),
             "opp_deck": json.loads(r["opp_deck"]),
             "feedback": r["feedback"],
+            "source": r["source"] if r["source"] else "human",
         }
         for r in rows
     ]
+
+
+async def get_all_battles_for_calibration(limit: int = 2000) -> list[dict]:
+    """Return recent battles (cross-player) for empirical win rate computation."""
+    async with get_db() as db:
+        rows = await db.execute_fetchall(
+            "SELECT player_deck, opponent_deck, result FROM battles "
+            "ORDER BY played_at DESC LIMIT ?",
+            (limit,),
+        )
+    return [dict(r) for r in rows]
 
 
 async def export_player_data(player_tag: str) -> dict:

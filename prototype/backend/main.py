@@ -12,7 +12,7 @@ from pathlib import Path
 
 import anthropic
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -33,6 +33,7 @@ from cr_api import (
 from database import (
     erase_player_data,
     export_player_data,
+    get_all_battles_for_calibration,
     get_all_matchup_feedback,
     get_recent_battles,
     get_user,
@@ -66,6 +67,11 @@ MAX_FEEDBACK_SIMILAR = 4
 HTTP_STATUS_OK = 200
 HTTP_STATUS_OVERLOADED = 529
 NON_ATTACKING_HIT_SPEED_MS = 9000  # placeholder value CR API uses for non-attacking buildings
+
+# Win rate calibration from battle history
+MIN_BATTLES_FOR_CALIBRATION = 5  # min matching battles before reporting empirical win rate
+CALIBRATION_JACCARD_THRESHOLD = 0.35  # Jaccard ≥ 0.35 ≈ 4+ cards in common per side
+CALIBRATION_WIN_PCT_TOLERANCE = 15  # model win% should stay within this many points of empirical
 
 WIKI_BASE = "https://clashroyale.fandom.com/wiki"
 WIKI_TIMEOUT = 8  # seconds
@@ -375,6 +381,24 @@ Your task:
 Be brutally honest. The current prompt is a starting point, not a finished product. \
 The goal is world-class analysis that a pro player would find genuinely useful."""
 
+SELF_CRITIQUE_PROMPT = """You are a world-class Clash Royale analyst reviewing an AI-generated \
+matchup analysis for accuracy and completeness. Your job is to find errors, not validate.
+
+Review checklist (apply to the analysis, not the prompt):
+- Verify every targeting claim using the card data provided (ground-only units cannot hit air)
+- Verify every elixir trade direction — if the opponent's counter costs less, THEY profit
+- Check that the win% reflects the structural matchup honestly, not a cherry-picked scenario
+- Identify key interactions or matchup-warping mechanics the analysis missed entirely
+- Flag any archetype names that reference cards absent from the deck
+- Check whether the matchup-warping card was correctly identified or overlooked
+- If empirical win rate data is provided, flag any large divergence the analysis didn't justify
+
+Output a direct, actionable critique (3–8 sentences) as a top player giving blunt feedback. \
+Name the exact claim that is wrong and what the correct analysis should be. \
+Skip sections that are substantially correct — only flag real problems. \
+If the analysis is largely sound, say so in one sentence and note only the most important gap. \
+Never praise — your value is finding what needs fixing."""
+
 META_ANALYST_PROMPT = """You are a Clash Royale meta analyst. Given trend data, provide
 actionable meta insights about:
 - Which archetypes are rising/falling and WHY
@@ -414,6 +438,12 @@ def _matchup_sim(p1: list[str], o1: list[str], p2: list[str], o2: list[str]) -> 
     return (_deck_jaccard(p1, p2) + _deck_jaccard(o1, o2)) / 2
 
 
+def _label_feedback(feedback: str, source: str) -> str:
+    """Prefix feedback with source label so Claude can weight appropriately."""
+    label = "[Expert Player]" if source == "human" else "[AI Peer Review]"
+    return f"{label} {feedback}"
+
+
 async def _get_relevant_feedback(
     player_deck: list[str], opp_deck: list[str]
 ) -> tuple[list[str], list[str]]:
@@ -421,25 +451,109 @@ async def _get_relevant_feedback(
 
     Exact  — Jaccard ≥ FEEDBACK_EXACT_THRESHOLD on both sides.
     Similar — Jaccard ≥ FEEDBACK_SIMILAR_THRESHOLD but below exact.
+    Each entry is prefixed with [Expert Player] or [AI Peer Review] by source.
     """
     all_entries = await get_all_matchup_feedback()
-    exact: list[tuple[float, str]] = []
-    similar: list[tuple[float, str]] = []
+    exact: list[tuple[float, str, str]] = []
+    similar: list[tuple[float, str, str]] = []
 
     for entry in all_entries:
         sim = _matchup_sim(player_deck, opp_deck, entry["player_deck"], entry["opp_deck"])
+        source = entry.get("source", "human")
         if sim >= FEEDBACK_EXACT_THRESHOLD:
-            exact.append((sim, entry["feedback"]))
+            exact.append((sim, entry["feedback"], source))
         elif sim >= FEEDBACK_SIMILAR_THRESHOLD:
-            similar.append((sim, entry["feedback"]))
+            similar.append((sim, entry["feedback"], source))
 
     exact.sort(key=lambda x: x[0], reverse=True)
     similar.sort(key=lambda x: x[0], reverse=True)
 
     return (
-        [fb for _, fb in exact[:MAX_FEEDBACK_EXACT]],
-        [fb for _, fb in similar[:MAX_FEEDBACK_SIMILAR]],
+        [_label_feedback(fb, src) for _, fb, src in exact[:MAX_FEEDBACK_EXACT]],
+        [_label_feedback(fb, src) for _, fb, src in similar[:MAX_FEEDBACK_SIMILAR]],
     )
+
+
+async def compute_matchup_win_rate(player_deck: list[str], opp_deck: list[str]) -> dict | None:
+    """Compute empirical win rate from stored battles for this matchup style.
+
+    Matches battles where either orientation has Jaccard ≥ CALIBRATION_JACCARD_THRESHOLD.
+    For reversed matches (player_deck was the opponent), the result is inverted.
+    Returns None if fewer than MIN_BATTLES_FOR_CALIBRATION matches found.
+    """
+    battles = await get_all_battles_for_calibration()
+    wins = 0
+    total = 0
+    for b in battles:
+        pd = json.loads(b["player_deck"])
+        od = json.loads(b["opponent_deck"])
+        sim_normal = _matchup_sim(player_deck, opp_deck, pd, od)
+        sim_reversed = _matchup_sim(player_deck, opp_deck, od, pd)
+        if (
+            sim_normal >= CALIBRATION_JACCARD_THRESHOLD
+            or sim_reversed >= CALIBRATION_JACCARD_THRESHOLD
+        ):
+            total += 1
+            result = b["result"]
+            # Normal orientation: player_deck ≈ pd → result applies directly
+            # Reversed orientation: player_deck ≈ od → a "loss" for pd means a win for the player
+            if sim_normal >= sim_reversed:
+                if result == "win":
+                    wins += 1
+            elif result == "loss":
+                wins += 1
+    if total < MIN_BATTLES_FOR_CALIBRATION:
+        return None
+    return {"win_pct": round(wins / total * 100, 1), "sample_size": total}
+
+
+async def run_opus_critique(
+    player_deck: list[str],
+    opp_deck: list[str],
+    preview: dict,
+    deck_context: str,
+    calibration: dict | None,
+) -> None:
+    """Background task: opus critiques the sonnet matchup analysis and saves as feedback.
+
+    Errors are swallowed — background critiques must never crash the main request.
+    """
+    try:
+        cal_line = (
+            f"\nEmpirical win rate from {calibration['sample_size']} real battles "
+            f"with similar deck compositions: {calibration['win_pct']}%."
+            if calibration
+            else ""
+        )
+        critique_message = (
+            f"Here is the full context provided to the matchup analyst:\n"
+            f"---\n{deck_context}\n---\n\n"
+            f"Here is the matchup analysis that was generated:\n"
+            f"Win%: {preview.get('player_win_pct')}% for player\n"
+            f"Win reasoning: {preview.get('win_reasoning')}\n"
+            f"Matchup label: {preview.get('matchup_label')}\n"
+            f"Single elixir: {preview.get('single_elixir')}\n"
+            f"Double elixir: {preview.get('double_elixir')}\n"
+            f"Triple elixir: {preview.get('triple_elixir')}"
+            f"{cal_line}\n\n"
+            "Critique this analysis. What is wrong, inaccurate, or importantly missing?"
+        )
+        response = await client.messages.create(
+            model="claude-opus-4-6",
+            max_tokens=600,
+            system=SELF_CRITIQUE_PROMPT,
+            messages=[{"role": "user", "content": critique_message}],
+        )
+        critique_text = next(
+            (block.text.strip() for block in response.content if block.type == "text"),
+            "",
+        )
+        if critique_text:
+            await save_matchup_feedback(
+                player_deck, opp_deck, critique_text, source="opus_critique"
+            )
+    except Exception:  # noqa: BLE001
+        pass  # best-effort; never surface background failures to the user
 
 
 class MetaTrendData(BaseModel):
@@ -758,7 +872,7 @@ def _fmt_deck_with_meta(
 
 
 @app.post("/matchup/preview")
-async def preview_matchup(req: MatchupRequest):  # noqa: PLR0912, PLR0915
+async def preview_matchup(req: MatchupRequest, background_tasks: BackgroundTasks):  # noqa: PLR0912, PLR0915
     """Pre-battle matchup analysis: win probability, elixir phase shifts, key strategy."""
     global _card_cache, _evo_capable, _hero_capable  # noqa: PLW0602, PLW0603
 
@@ -919,15 +1033,22 @@ async def preview_matchup(req: MatchupRequest):  # noqa: PLR0912, PLR0915
     opp_card_list = ", ".join(req.opp_deck)
 
     # Retrieve persisted feedback: exact matches + similar matchups
-    exact_fb, similar_fb = await _get_relevant_feedback(req.player_deck, req.opp_deck)
+    # Retrieve empirical win rate from battle history (concurrent with feedback fetch)
+    import asyncio  # noqa: PLC0415
+
+    (exact_fb, similar_fb), calibration = await asyncio.gather(
+        _get_relevant_feedback(req.player_deck, req.opp_deck),
+        compute_matchup_win_rate(req.player_deck, req.opp_deck),
+    )
+
     feedback_block = ""
     if exact_fb or similar_fb:
         lines = [
             "\n\nFEEDBACK FROM PREVIOUS MATCHUP ANALYSES:",
-            "Weigh each point against your own card-data analysis. Incorporate feedback that "
-            "aligns with what the cards show. Discard any point that contradicts clear mechanics "
-            "(wrong targeting, inverted elixir trades, incorrect card interactions) — the cards "
-            "are always authoritative over user opinion.",
+            "[Expert Player] entries are from top CR players; [AI Peer Review] entries are from "
+            "automated analysis. Weigh each point against your own card-data analysis — "
+            "incorporate feedback that aligns with what the cards show, discard any point that "
+            "contradicts clear mechanics. Card data is always authoritative.",
         ]
         if exact_fb:
             lines.append("\nFrom this exact matchup:")
@@ -940,6 +1061,18 @@ async def preview_matchup(req: MatchupRequest):  # noqa: PLR0912, PLR0915
             lines.extend(f"  - {fb}" for fb in similar_fb)
         feedback_block = "\n".join(lines)
 
+    calibration_block = ""
+    if calibration:
+        calibration_block = (
+            f"\n\nEMPIRICAL WIN RATE DATA ({calibration['sample_size']} real battles "
+            f"with similar deck compositions in this database):\n"
+            f"Decks like the player's win approximately {calibration['win_pct']}% of the time "
+            f"in this matchup style. Your win% estimate should stay within "
+            f"{CALIBRATION_WIN_PCT_TOLERANCE} percentage points of this figure unless a specific "
+            f"structural factor (evo advantage, card level gap, matchup-warping mechanic) clearly "
+            f"explains the divergence — if it does, state the reason explicitly in win_reasoning."
+        )
+
     deck_context = (
         f"EXACT CARDS IN PLAYER DECK (8 cards, no others exist): {player_card_list}\n"
         f"EXACT CARDS IN OPPONENT DECK (8 cards, no others exist): {opp_card_list}\n\n"
@@ -947,6 +1080,7 @@ async def preview_matchup(req: MatchupRequest):  # noqa: PLR0912, PLR0915
         f"Opponent deck (with elixir/level/variant): {o_deck_str}"
         f"{card_data_block}"
         f"{evo_hero_note}"
+        f"{calibration_block}"
         f"{feedback_block}"
     )
 
@@ -1048,6 +1182,15 @@ async def preview_matchup(req: MatchupRequest):  # noqa: PLR0912, PLR0915
             preview = block.input
             preview["player_win_pct"] = max(0, min(100, int(preview["player_win_pct"])))
             tokens = response.usage.input_tokens + response.usage.output_tokens
+            # Fire opus self-critique in the background — zero latency cost to the user
+            background_tasks.add_task(
+                run_opus_critique,
+                req.player_deck,
+                req.opp_deck,
+                preview,
+                deck_context,
+                calibration,
+            )
             return {
                 "status": "success",
                 "preview": preview,
@@ -1064,7 +1207,7 @@ async def submit_matchup_feedback(req: MatchupFeedbackRequest):
     text = req.feedback.strip()
     if not text:
         return {"status": "ok"}
-    await save_matchup_feedback(req.player_deck, req.opp_deck, text)
+    await save_matchup_feedback(req.player_deck, req.opp_deck, text, source="human")
     return {"status": "ok"}
 
 
