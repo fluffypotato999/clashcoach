@@ -533,8 +533,7 @@ async def run_opus_critique(
             f"Win reasoning: {preview.get('win_reasoning')}\n"
             f"Matchup label: {preview.get('matchup_label')}\n"
             f"Single elixir: {preview.get('single_elixir')}\n"
-            f"Double elixir: {preview.get('double_elixir')}\n"
-            f"Triple elixir: {preview.get('triple_elixir')}"
+            f"Double/triple elixir: {preview.get('double_elixir')}"
             f"{cal_line}\n\n"
             "Critique this analysis. What is wrong, inaccurate, or importantly missing?"
         )
@@ -1130,19 +1129,13 @@ async def preview_matchup(req: MatchupRequest, background_tasks: BackgroundTasks
                     "double_elixir": {
                         "type": "string",
                         "description": (
-                            "2–3 sentences. Who has structural advantage and why. "
+                            "2–3 sentences on double elixir. Who has structural advantage and why. "
                             "Name which cards can realistically be stacked after defending "
                             "each opponent rotation — account for simultaneous spending. "
-                            "State whether accepting chip damage to build elixir is correct."
-                        ),
-                    },
-                    "triple_elixir": {
-                        "type": "string",
-                        "description": (
-                            "2–3 sentences. Which deck wins the all-in and why. "
-                            "Name the decisive cards and the correct commitment. "
-                            "Tower trading — accept damage one side to guarantee the other — "
-                            "state if it applies here."
+                            "State whether accepting chip damage to build elixir is correct. "
+                            "If triple elixir changes the dynamic meaningfully (e.g. the slower "
+                            "deck suddenly wins the all-in, or tower trading becomes correct), "
+                            "add 1–2 sentences on that — otherwise omit it."
                         ),
                     },
                 },
@@ -1152,7 +1145,6 @@ async def preview_matchup(req: MatchupRequest, background_tasks: BackgroundTasks
                     "matchup_label",
                     "single_elixir",
                     "double_elixir",
-                    "triple_elixir",
                 ],
             },
         }
