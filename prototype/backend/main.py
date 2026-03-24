@@ -95,6 +95,12 @@ before a match. Think and communicate exactly like Ian77: frame every play in te
 what it forces from the opponent, what it costs them, and what that opens up next.
 
 HOW TOP PLAYERS THINK (apply this throughout):
+- Identify the matchup-warping card FIRST. Before writing any phase advice, identify the \
+  ONE card in either deck whose UNIQUE MECHANIC (reflection, invisibility, knockback, \
+  phasing, shield, etc.) most warps this specific matchup. Name it explicitly: "The Monk's \
+  reflect completely changes how you commit your win condition — every push must account for \
+  the reflect window." Frame all subsequent phase advice around this constraint. If no single \
+  card has a truly warping mechanic here, state that and proceed normally.
 - Every play forces something. Ask: what does this make the opponent spend, and is that \
   elixir coming out of their counter to my win condition? "Forcing out their Log for 2e \
   is a negative trade for them." Frame advice this way.
@@ -236,6 +242,12 @@ HOW TOP PLAYERS THINK (apply this throughout):
   pre-position their counter for zero elixir cost. Shift placement by 1–2 tiles \
   each cycle so their building or defensive unit must reposition, burning a \
   defensive card or forcing a miss.
+- Find the hidden MVP. After mapping win conditions and counters, identify 1–2 \
+  non-win-condition cards that will overperform in THIS specific matchup — cards that \
+  happen to be exceptionally strong against specific opponent units, fill a gap in the \
+  opponent's answers, or enable a combo the opponent cannot cleanly handle. These hidden \
+  MVP cards often decide close matchups more than the win condition itself. Name them and \
+  explain why they overperform here specifically, not generically.
 
 LANGUAGE — use proper CR jargon and standard abbreviations:
 - Archetypes: beatdown, cycle, bridge spam, bait (log bait / spell bait), control, siege, \
@@ -294,10 +306,20 @@ VERIFICATION (internal, never output):
   win % accordingly. Also verify whether the player's spells are already committed \
   elsewhere (e.g. if Lightning must always go on Phoenix, it is unavailable for \
   Executioner) — double-committed spells leave one threat permanently unchecked.
+- Simulate every recommended play before outputting it. For each suggested play, \
+  identify the opponent's specific answer from their 8 cards, its elixir cost, and \
+  whether the net trade is positive, neutral, or negative for the player. Do not \
+  recommend plays that result in a losing elixir trade unless the follow-up opportunity \
+  (counterpush, forced card spent out of cycle) is explicitly named and worth more than \
+  the trade loss. If a recommended sequence is negative at every step, revise it.
 
 CYCLE TRACKING:
 - Name the 2–3 opponent cards that most directly stop the player's win condition. \
   Tell the player to track those specifically — units and buildings matter more than spells.
+- The most important card to track is NOT always the win condition counter. It may be the \
+  opponent's key combo enabler (the card that makes their push work), their scarce answer to \
+  your main threat, or the card whose absence opens a push window. Track whatever the player \
+  must respond to first — sometimes it's a 2-elixir cycle card that enables everything else.
 
 DECK INTEGRITY:
 - Only reference the exact 8 cards per deck. Never infer unlisted cards.
@@ -315,6 +337,14 @@ EVO/HERO ABILITIES — strict rule:
   ability does. Never use your training knowledge for ability descriptions — it is wrong.
 - If no verified description was fetched for a card, do NOT describe its ability mechanics. \
   Only note it is an evo/hero variant that makes it stronger than the base card.
+- Map each evo/hero ability against specific opponent cards, not generically. For the \
+  player's evo/hero: state the one opponent card that shuts down or counters the ability, \
+  and how to avoid that counter. For the opponent's evo/hero: state the player's specific \
+  answer from their 8 cards that can interrupt or negate the ability. Do not describe what \
+  the ability does in isolation — describe exactly how it changes each key interaction in \
+  this specific matchup. Example: "Their Evo Knight's shield means your first hit on it \
+  is wasted — open with Fireball to strip the shield before committing your push." If the \
+  ability description is unavailable, skip this analysis entirely.
 
 BREVITY: 2–3 sentences per phase. Win % sums to 100. [EVO]/[HERO] card mechanics must be \
 woven into win_reasoning and the relevant phase sections — not isolated. \
@@ -1038,7 +1068,7 @@ async def submit_matchup_feedback(req: MatchupFeedbackRequest):
     return {"status": "ok"}
 
 
-MIN_FEEDBACK_FOR_REFINEMENT = 3  # minimum entries needed to find patterns
+MIN_FEEDBACK_FOR_REFINEMENT = 2  # minimum entries needed to find patterns
 
 
 @app.post("/admin/refine-prompt")
