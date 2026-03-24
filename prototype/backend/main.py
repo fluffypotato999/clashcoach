@@ -284,6 +284,10 @@ VERIFICATION (internal, never output):
 - Check card data before coverage claims. If a card hits air, spawns air-targeting units, \
   or has splash — that deck has that coverage.
 - Check damage vs HP before saying a spell kills a unit.
+- Phoenix rebirth: Phoenix respawns at FULL (100%) stats — never say "80%" or any reduced value. \
+  This means any push that kills a Phoenix must have elixir left over to handle the egg and the \
+  reborn Phoenix, or the push is incomplete. Do not describe killing a Phoenix as solving the \
+  problem — it is only half the problem.
 - Never reference cards not in the provided deck lists.
 - Verify elixir trade direction before every claim about elixir advantage. If the \
   opponent's counter costs LESS than the player's win condition, the opponent profits \
