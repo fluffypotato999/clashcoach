@@ -70,31 +70,6 @@ async def init_db():
                 FOREIGN KEY (player_tag) REFERENCES users(player_tag)
             );
 
-            CREATE TABLE IF NOT EXISTS coaching_reports (
-                id                  TEXT PRIMARY KEY,
-                battle_id           TEXT,
-                player_tag          TEXT NOT NULL,
-                biggest_mistake     TEXT,
-                best_play           TEXT,
-                focus_area          TEXT,
-                key_matchup_insight TEXT,
-                performance_score   INTEGER,
-                elixir_rating       TEXT,
-                model_used          TEXT,
-                tokens_used         INTEGER,
-                created_at          TEXT NOT NULL,
-                FOREIGN KEY (battle_id) REFERENCES battles(id)
-            );
-
-            CREATE TABLE IF NOT EXISTS coaching_sessions (
-                id          TEXT PRIMARY KEY,
-                player_tag  TEXT NOT NULL,
-                role        TEXT NOT NULL,  -- 'user' or 'assistant'
-                content     TEXT NOT NULL,
-                tokens      INTEGER DEFAULT 0,
-                model_used  TEXT,
-                created_at  TEXT NOT NULL
-            );
 
             CREATE TABLE IF NOT EXISTS gdpr_consent (
                 player_tag      TEXT PRIMARY KEY,
@@ -124,18 +99,6 @@ async def init_db():
                 battles_count   INTEGER DEFAULT 0
             );
 
-            CREATE TABLE IF NOT EXISTS coaching_outputs (
-                id              TEXT PRIMARY KEY,
-                player_tag      TEXT NOT NULL,
-                cache_key       TEXT NOT NULL,
-                output_json     TEXT NOT NULL,   -- full plan + player_state snapshot
-                prompt_version  TEXT NOT NULL,
-                model_used      TEXT,
-                tokens_used     INTEGER DEFAULT 0,
-                cache_read_tokens INTEGER DEFAULT 0,
-                generated_at    TEXT NOT NULL
-            );
-
             CREATE TABLE IF NOT EXISTS trend_snapshots (
                 id          TEXT PRIMARY KEY,
                 archetype   TEXT NOT NULL,
@@ -157,11 +120,7 @@ async def init_db():
             );
 
             CREATE INDEX IF NOT EXISTS idx_battles_tag    ON battles(player_tag);
-            CREATE INDEX IF NOT EXISTS idx_reports_tag    ON coaching_reports(player_tag);
-            CREATE INDEX IF NOT EXISTS idx_sessions_tag   ON coaching_sessions(player_tag);
             CREATE INDEX IF NOT EXISTS idx_snapshots_tag  ON raw_snapshots(player_tag);
-            CREATE INDEX IF NOT EXISTS idx_coaching_tag   ON coaching_outputs(player_tag);
-            CREATE INDEX IF NOT EXISTS idx_coaching_cache ON coaching_outputs(player_tag, cache_key);
             CREATE INDEX IF NOT EXISTS idx_trends_season  ON trend_snapshots(season);
         """)
         await db.commit()
@@ -281,75 +240,13 @@ async def save_battle(battle_id: str, battle_data: dict) -> str:
     return battle_id
 
 
-async def get_recent_battles(player_tag: str, limit: int = 20) -> list[dict]:
+async def get_recent_battles(player_tag: str, limit: int = 25) -> list[dict]:
     async with get_db() as db:
         rows = await db.execute_fetchall(
             "SELECT * FROM battles WHERE player_tag = ? ORDER BY played_at DESC LIMIT ?",
             (player_tag, limit),
         )
         return [dict(r) for r in rows]
-
-
-# ── Coaching report helpers ────────────────────────────────────────────────────
-
-
-async def save_coaching_report(
-    report_id: str, battle_id: str, player_tag: str, report: dict, model: str, tokens: int
-):
-    now = datetime.now(UTC).isoformat()
-    async with get_db() as db:
-        await db.execute(
-            """
-            INSERT OR IGNORE INTO coaching_reports
-            (id, battle_id, player_tag, biggest_mistake, best_play, focus_area,
-             key_matchup_insight, performance_score, elixir_rating, model_used, tokens_used, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """,
-            (
-                report_id,
-                battle_id,
-                player_tag,
-                report.get("biggest_mistake"),
-                report.get("best_play"),
-                report.get("focus_area"),
-                report.get("key_matchup_insight"),
-                report.get("performance_score"),
-                report.get("elixir_efficiency_rating"),
-                model,
-                tokens,
-                now,
-            ),
-        )
-        await db.commit()
-
-
-# ── Coaching session history ───────────────────────────────────────────────────
-
-
-async def save_message(player_tag: str, role: str, content: str, tokens: int = 0, model: str = ""):
-    now = datetime.now(UTC).isoformat()
-    async with get_db() as db:
-        await db.execute(
-            """
-            INSERT INTO coaching_sessions (id, player_tag, role, content, tokens, model_used, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-        """,
-            (str(uuid.uuid4()), player_tag, role, content, tokens, model, now),
-        )
-        await db.commit()
-
-
-async def get_session_history(player_tag: str, limit: int = 20) -> list[dict]:
-    async with get_db() as db:
-        rows = await db.execute_fetchall(
-            """
-            SELECT role, content FROM coaching_sessions
-            WHERE player_tag = ?
-            ORDER BY created_at DESC LIMIT ?
-        """,
-            (player_tag, limit),
-        )
-        return [{"role": r["role"], "content": r["content"]} for r in reversed(rows)]
 
 
 # ── GDPR helpers ───────────────────────────────────────────────────────────────
@@ -380,9 +277,6 @@ async def erase_player_data(player_tag: str):
     """
     # nosec B608 — table names are hardcoded literals, not user input
     delete_statements = [
-        "DELETE FROM coaching_sessions WHERE player_tag = ?",
-        "DELETE FROM coaching_reports WHERE player_tag = ?",
-        "DELETE FROM coaching_outputs WHERE player_tag = ?",
         "DELETE FROM player_analytics WHERE player_tag = ?",
         "DELETE FROM raw_snapshots WHERE player_tag = ?",
         "DELETE FROM battles WHERE player_tag = ?",
@@ -394,49 +288,6 @@ async def erase_player_data(player_tag: str):
             await db.execute(stmt, (player_tag,))
         await db.commit()
     return True
-
-
-# ── Coaching output cache ──────────────────────────────────────────────────────
-
-
-async def save_coaching_output(player_tag: str, cache_key: str, output: dict):
-    now = datetime.now(UTC).isoformat()
-    async with get_db() as db:
-        await db.execute(
-            """
-            INSERT INTO coaching_outputs
-            (id, player_tag, cache_key, output_json, prompt_version, model_used,
-             tokens_used, cache_read_tokens, generated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """,
-            (
-                str(uuid.uuid4()),
-                player_tag,
-                cache_key,
-                json.dumps(output),
-                output.get("prompt_version", ""),
-                output.get("model", ""),
-                output.get("tokens_used", 0),
-                output.get("cache_read_tokens", 0),
-                now,
-            ),
-        )
-        await db.commit()
-
-
-async def get_cached_coaching(player_tag: str, cache_key: str) -> dict | None:
-    async with get_db() as db:
-        rows = await db.execute_fetchall(
-            """
-            SELECT output_json FROM coaching_outputs
-            WHERE player_tag = ? AND cache_key = ?
-            ORDER BY generated_at DESC LIMIT 1
-        """,
-            (player_tag, cache_key),
-        )
-    if rows:
-        return json.loads(rows[0]["output_json"])
-    return None
 
 
 # ── Player analytics cache ─────────────────────────────────────────────────────
@@ -527,12 +378,6 @@ async def export_player_data(player_tag: str) -> dict:
         battle_rows = await db.execute_fetchall(
             "SELECT * FROM battles WHERE player_tag = ?", (player_tag,)
         )
-        report_rows = await db.execute_fetchall(
-            "SELECT * FROM coaching_reports WHERE player_tag = ?", (player_tag,)
-        )
-        session_rows = await db.execute_fetchall(
-            "SELECT * FROM coaching_sessions WHERE player_tag = ?", (player_tag,)
-        )
         consent_rows = await db.execute_fetchall(
             "SELECT * FROM gdpr_consent WHERE player_tag = ?", (player_tag,)
         )
@@ -542,7 +387,5 @@ async def export_player_data(player_tag: str) -> dict:
         "exported_at": datetime.now(UTC).isoformat(),
         "account": [dict(r) for r in user_rows],
         "battles": [dict(r) for r in battle_rows],
-        "coaching_reports": [dict(r) for r in report_rows],
-        "coaching_sessions": [dict(r) for r in session_rows],
         "consent_records": [dict(r) for r in consent_rows],
     }

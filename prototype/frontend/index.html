@@ -252,20 +252,6 @@
     .white { color: var(--text);  }
     .red   { color: var(--red);   }
 
-    .meta-card {
-      background: var(--bg2); border: 1px solid var(--border); border-radius: 12px;
-      padding: 16px; display: flex; align-items: center; gap: 16px;
-    }
-    .meta-info { flex: 1; }
-    .meta-label { font-size: 9px; color: var(--text3); letter-spacing: 1.2px; margin-bottom: 6px; }
-    .meta-headline { font-size: 14px; font-weight: 700; margin-bottom: 4px; }
-    .meta-insight { font-size: 12px; color: var(--green); }
-    .meta-score-box {
-      background: var(--gold-dim); border-radius: 10px; padding: 12px 18px;
-      text-align: center; color: var(--gold);
-    }
-    .meta-score-num { font-size: 28px; font-weight: 800; }
-    .meta-score-label { font-size: 9px; letter-spacing: 1px; }
 
     .section-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
     .section-title { font-size: 10px; color: var(--text3); letter-spacing: 1.2px; }
@@ -290,64 +276,6 @@
     }
     .btn-analyze:hover { background: rgba(245,166,35,.25); }
 
-    /* ── COACH CHAT ── */
-    .chat-header {
-      padding: 14px 20px; border-bottom: 1px solid var(--border);
-      background: var(--bg2); display: flex; align-items: center; gap: 12px; flex-shrink: 0;
-    }
-    .coach-avatar { width: 36px; height: 36px; border-radius: 50%; background: var(--gold); display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 12px; color: #000; flex-shrink: 0; }
-    .coach-name { font-size: 14px; font-weight: 700; }
-    .coach-status { font-size: 11px; color: var(--green); display: flex; align-items: center; gap: 5px; margin-top: 2px; }
-    .coach-status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); }
-    .model-tag { margin-left: auto; font-size: 10px; color: var(--text3); background: var(--bg3); padding: 3px 8px; border-radius: 10px; }
-
-    .messages { flex: 1; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 14px; }
-    .msg { display: flex; gap: 10px; max-width: 80%; }
-    .msg.user { align-self: flex-end; flex-direction: row-reverse; }
-    .msg.assistant { align-self: flex-start; }
-    .msg-avatar { width: 30px; height: 30px; border-radius: 50%; background: var(--gold); display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 800; color: #000; flex-shrink: 0; margin-top: 2px; }
-    .msg-body { display: flex; flex-direction: column; gap: 3px; }
-    .msg-name { font-size: 10px; color: var(--text3); }
-    .msg.user .msg-name { text-align: right; }
-    .msg-bubble {
-      padding: 11px 14px; border-radius: 12px;
-      font-size: 13.5px; line-height: 1.55;
-    }
-    .msg.user .msg-bubble { background: var(--gold); color: #000; font-weight: 500; }
-    .msg.assistant .msg-bubble {
-      background: var(--bg3); border-left: 3px solid var(--gold);
-      color: var(--text2);
-    }
-    .typing { display: flex; align-items: center; gap: 5px; padding: 12px 14px; background: var(--bg3); border-radius: 12px; border-left: 3px solid var(--gold); }
-    .typing span { width: 7px; height: 7px; border-radius: 50%; background: var(--gold); animation: blink 1.2s infinite; }
-    .typing span:nth-child(2){ animation-delay:.2s }
-    .typing span:nth-child(3){ animation-delay:.4s }
-    @keyframes blink { 0%,100%{opacity:.2} 50%{opacity:1} }
-
-    .chips { padding: 10px 20px; display: flex; gap: 8px; flex-wrap: wrap; border-top: 1px solid var(--border); background: var(--bg2); flex-shrink: 0; }
-    .chip {
-      font-size: 12px; color: var(--gold); border: 1px solid rgba(245,166,35,.4);
-      background: var(--gold-dim); border-radius: 16px; padding: 5px 12px;
-      cursor: pointer; transition: background .15s;
-    }
-    .chip:hover { background: rgba(245,166,35,.22); }
-
-    .input-bar { display: flex; align-items: flex-end; gap: 10px; padding: 12px 20px; border-top: 1px solid var(--border); background: var(--bg); flex-shrink: 0; }
-    .input-bar textarea {
-      flex: 1; background: var(--bg3); border: 1px solid var(--border);
-      border-radius: 12px; padding: 10px 14px; color: var(--text);
-      font-size: 13.5px; resize: none; outline: none; min-height: 42px; max-height: 120px;
-      font-family: inherit; line-height: 1.5;
-      transition: border-color .15s;
-    }
-    .input-bar textarea:focus { border-color: var(--gold); }
-    .input-bar textarea::placeholder { color: var(--text3); }
-    .send-btn {
-      width: 40px; height: 40px; border-radius: 50%; background: var(--gold);
-      border: none; cursor: pointer; display: flex; align-items: center; justify-content: center;
-      font-size: 18px; color: #000; flex-shrink: 0; transition: opacity .15s;
-    }
-    .send-btn:disabled { opacity: .4; cursor: not-allowed; }
 
     /* ── BATTLE ANALYZER ── */
     .analyzer-body { flex: 1; overflow-y: auto; padding: 24px; display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-content: start; }
@@ -445,11 +373,11 @@
     .feedback-textarea::placeholder { color: var(--text3); }
     .feedback-row { display: flex; gap: 8px; align-items: center; }
     .feedback-submit {
-      padding: 7px 16px; background: var(--bg4); border: 1px solid var(--border);
-      border-radius: 8px; color: var(--text2); font-size: 12px; font-weight: 600;
-      cursor: pointer; transition: background .15s, color .15s; white-space: nowrap;
+      padding: 10px 22px; background: var(--green); border: none;
+      border-radius: 8px; color: #000; font-size: 14px; font-weight: 700;
+      cursor: pointer; transition: opacity .15s; white-space: nowrap;
     }
-    .feedback-submit:hover { background: rgba(245,166,35,.15); color: var(--gold); border-color: var(--gold); }
+    .feedback-submit:hover { opacity: .85; }
     .feedback-thanks { font-size: 12px; color: var(--green); display: none; }
 
     .report-section {
@@ -610,9 +538,6 @@
       <div class="nav-item active" onclick="showView('dashboard')">
         <span class="nav-icon">⊞</span> Dashboard
       </div>
-      <div class="nav-item" onclick="showView('coach')">
-        <span class="nav-icon">💬</span> AI Coach
-      </div>
       <div class="nav-item" onclick="showView('battles'); loadLatestMatchup()">
         <span class="nav-icon">⚔️</span> Matchup Analyzer
       </div>
@@ -665,18 +590,6 @@
           <button onclick="openTagModal()" style="background:var(--gold);color:#000;border:none;border-radius:10px;padding:10px 24px;font-size:14px;font-weight:700;cursor:pointer">Enter Player Tag →</button>
         </div>
 
-        <div class="meta-card">
-          <div class="meta-info">
-            <div class="meta-label">META PULSE · SEASON 62</div>
-            <div class="meta-headline">⚡ Mid-Ladder Shift</div>
-            <div class="meta-insight">Hog Rider decks +4.2% win rate this week</div>
-          </div>
-          <div class="meta-score-box">
-            <div class="meta-score-num gold">72</div>
-            <div class="meta-score-label">META SCORE</div>
-          </div>
-        </div>
-
         <div class="stats-row">
           <div class="stat-card">
             <div class="stat-label">Win Rate (L20)</div>
@@ -710,56 +623,6 @@
           </div>
         </div>
 
-        <div style="background:var(--bg2);border:1px solid var(--border);border-radius:12px;padding:16px">
-          <div class="section-title" style="margin-bottom:12px">QUICK ACTIONS</div>
-          <div style="display:flex;gap:10px;flex-wrap:wrap">
-            <button class="chip" onclick="quickCoach('What is the best deck for 7000+ trophies right now?')">Best meta deck for 7k+ 🏆</button>
-            <button class="chip" onclick="quickCoach('How do I beat Lava Hound decks with Hog 2.6?')">Beat Lava Hound</button>
-            <button class="chip" onclick="quickCoach('What are the most common mistakes at 7000+ trophies?')">Common mistakes at 7k+</button>
-            <button class="chip" onclick="quickCoach('How should I manage elixir in double elixir time?')">Double elixir strategy</button>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- ══ AI COACH ══ -->
-    <div id="view-coach" class="view">
-      <div class="chat-header">
-        <div class="coach-avatar">AI</div>
-        <div>
-          <div class="coach-name">ClashCoach</div>
-          <div class="coach-status">
-            <div class="coach-status-dot"></div>
-            Online
-          </div>
-        </div>
-        <div class="model-tag">claude-sonnet-4-6</div>
-      </div>
-
-      <div class="messages" id="messages">
-        <div class="msg assistant">
-          <div class="msg-avatar">AI</div>
-          <div class="msg-body">
-            <div class="msg-name">ClashCoach · just now</div>
-            <div class="msg-bubble">
-              Hey! I'm your ClashCoach AI. I've looked at your recent battles and I'm ready to help you climb. You're at 7,842 trophies — let's push for 8,000. What's giving you the most trouble right now?
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div class="chips">
-        <div class="chip" onclick="sendChip(this.textContent)">What's the meta today?</div>
-        <div class="chip" onclick="sendChip(this.textContent)">Fix my Hog 2.6 deck</div>
-        <div class="chip" onclick="sendChip(this.textContent)">How to beat Lava Hound?</div>
-        <div class="chip" onclick="sendChip(this.textContent)">Elixir management tips</div>
-        <div class="chip" onclick="sendChip(this.textContent)">Best counter to Golem?</div>
-      </div>
-
-      <div class="input-bar">
-        <textarea id="chat-input" placeholder="Ask your coach..." rows="1"
-          onkeydown="handleKey(event)" oninput="autoResize(this)"></textarea>
-        <button class="send-btn" id="send-btn" onclick="sendMessage()">↑</button>
       </div>
     </div>
 
@@ -1189,11 +1052,6 @@ function renderAnalyticsDashboard(s) {
         <div class="analytic-value" style="color:var(--green)">${wr10}</div>
         <div class="analytic-sub">L20: ${wr20} · L50: ${wr50}</div>
       </div>
-      <div class="analytic-item">
-        <div class="analytic-label">DECK STABILITY</div>
-        <div class="analytic-value" style="color:var(--text2)">${(s.deck_stability_score * 100).toFixed(0)}%</div>
-        <div class="analytic-sub">${s.unique_decks_last_20} decks in last 20</div>
-      </div>
       ${tiltLine}
       ${matchupLine}
       <div class="analytic-item">
@@ -1336,151 +1194,6 @@ async function checkBackend() {
     document.getElementById('api-status').style.color = 'var(--red)';
     document.querySelector('.status-dot').style.background = 'var(--red)';
   }
-}
-
-// ── Coach Chat ───────────────────────────────────────────────────────────────
-let isStreaming = false;
-const conversationHistory = [];
-
-function autoResize(el) {
-  el.style.height = 'auto';
-  el.style.height = Math.min(el.scrollHeight, 120) + 'px';
-}
-
-function handleKey(e) {
-  if (e.key === 'Enter' && !e.shiftKey) {
-    e.preventDefault();
-    sendMessage();
-  }
-}
-
-function sendChip(text) {
-  document.getElementById('chat-input').value = text;
-  showView('coach');
-  // find the coach nav item and activate it
-  document.querySelectorAll('.nav-item').forEach(n => {
-    if (n.textContent.trim().includes('AI Coach')) {
-      document.querySelectorAll('.nav-item').forEach(x => x.classList.remove('active'));
-      n.classList.add('active');
-    }
-  });
-  sendMessage();
-}
-
-function quickCoach(text) {
-  document.getElementById('chat-input').value = text;
-  showView('coach');
-  document.querySelectorAll('.nav-item').forEach(n => {
-    if (n.textContent.trim().includes('AI Coach')) {
-      document.querySelectorAll('.nav-item').forEach(x => x.classList.remove('active'));
-      n.classList.add('active');
-    }
-  });
-  sendMessage();
-}
-
-async function sendMessage() {
-  if (isStreaming) return;
-  const input = document.getElementById('chat-input');
-  const text = input.value.trim();
-  if (!text) return;
-
-  isStreaming = true;
-  input.value = '';
-  input.style.height = 'auto';
-  document.getElementById('send-btn').disabled = true;
-
-  // Add user message
-  appendMessage('user', text);
-  conversationHistory.push({ role: 'user', content: text });
-
-  // Typing indicator
-  const typingId = 'typing-' + Date.now();
-  const msgs = document.getElementById('messages');
-  msgs.insertAdjacentHTML('beforeend', `
-    <div class="msg assistant" id="${typingId}">
-      <div class="msg-avatar">AI</div>
-      <div class="msg-body">
-        <div class="msg-name">ClashCoach</div>
-        <div class="typing"><span></span><span></span><span></span></div>
-      </div>
-    </div>`);
-  msgs.scrollTop = msgs.scrollHeight;
-
-  try {
-    const response = await fetch(API + '/coach/chat', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        message: text,
-        player_tag: getTag(),
-        player_trophies: playerTrophies || 7000,
-        current_deck: ['Hog Rider', 'Skeletons', 'Cannon', 'Fireball', 'Ice Golem', 'Musketeer', 'Arrows', 'Balloon'],
-        conversation_history: conversationHistory.slice(-10)
-      })
-    });
-
-    // Replace typing with empty bubble
-    document.getElementById(typingId).remove();
-    const bubbleId = 'bubble-' + Date.now();
-    msgs.insertAdjacentHTML('beforeend', `
-      <div class="msg assistant">
-        <div class="msg-avatar">AI</div>
-        <div class="msg-body">
-          <div class="msg-name">ClashCoach</div>
-          <div class="msg-bubble" id="${bubbleId}"></div>
-        </div>
-      </div>`);
-
-    const bubble = document.getElementById(bubbleId);
-    let fullText = '';
-
-    const reader = response.body.getReader();
-    const decoder = new TextDecoder();
-
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      const chunk = decoder.decode(value);
-      for (const line of chunk.split('\n')) {
-        if (!line.startsWith('data: ')) continue;
-        try {
-          const data = JSON.parse(line.slice(6));
-          if (data.type === 'text') {
-            fullText += data.content;
-            bubble.textContent = fullText;
-            msgs.scrollTop = msgs.scrollHeight;
-          }
-        } catch {}
-      }
-    }
-
-    conversationHistory.push({ role: 'assistant', content: fullText });
-
-  } catch (err) {
-    document.getElementById(typingId)?.remove();
-    appendMessage('assistant', '⚠ Could not reach backend. Make sure the server is running.');
-  }
-
-  isStreaming = false;
-  document.getElementById('send-btn').disabled = false;
-  input.focus();
-}
-
-function appendMessage(role, text) {
-  const msgs = document.getElementById('messages');
-  const time = new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
-  if (role === 'user') {
-    msgs.insertAdjacentHTML('beforeend', `
-      <div class="msg user">
-        <div class="msg-avatar" style="background:var(--gold)">ZK</div>
-        <div class="msg-body">
-          <div class="msg-name">${time}</div>
-          <div class="msg-bubble">${text}</div>
-        </div>
-      </div>`);
-  }
-  msgs.scrollTop = msgs.scrollHeight;
 }
 
 // ── Matchup Analyzer ──────────────────────────────────────────────────────────
@@ -2213,7 +1926,7 @@ async function loadBattleHistory() {
   list.innerHTML = Array(6).fill('<div class="bh-skeleton"></div>').join('');
 
   try {
-    const r = await fetch(`${API}/battles/${encodeURIComponent(playerTag)}?limit=20`);
+    const r = await fetch(`${API}/battles/${encodeURIComponent(playerTag)}?limit=25`);
     if (!r.ok) throw new Error('fetch failed');
     const data = await r.json();
     const battles = data.battles || [];

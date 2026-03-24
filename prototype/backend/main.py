@@ -6,8 +6,6 @@ Run: uvicorn main:app --reload --port 8000
 
 import json
 import os
-import uuid
-from collections.abc import AsyncGenerator
 from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
@@ -16,12 +14,11 @@ import anthropic
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from analytics import compute_player_state
-from coaching_orchestrator import answer_coaching_question, generate_weekly_plan
 from cr_api import (
     fetch_battle_log,
     fetch_cards,
@@ -38,14 +35,11 @@ from database import (
     export_player_data,
     get_all_matchup_feedback,
     get_recent_battles,
-    get_session_history,
     get_user,
     init_db,
     save_battle,
-    save_coaching_report,
     save_consent,
     save_matchup_feedback,
-    save_message,
     save_player_analytics,
     save_raw_snapshot,
     upsert_user,
@@ -95,65 +89,6 @@ app.add_middleware(
 client = anthropic.AsyncAnthropic(api_key=os.environ.get("ANTHROPIC_API_KEY"))
 
 # ─── System Prompts ────────────────────────────────────────────────────────────
-
-CR_EXPERT_BASE = """You are ClashCoach AI, an elite Clash Royale coaching assistant backed by
-world-class competitive expertise. You have deep knowledge of:
-
-GAME KNOWLEDGE:
-- All cards, their stats, synergies, and counters at every level
-- Meta archetypes: Hog Cycle, Golem Beatdown, Lava Loon, Miner Control, Bridge Spam, Siege, 3M
-- Elixir management: cycle speed, positive trades, negative trades, dead cards
-- Defensive placements: kiting, compartmentalization, tower aggro
-- Offensive timing: when to apply pressure, split lanes, counter-push
-- Trophy ranges: ladder meta differs significantly from Grand Challenges
-- Seasonal meta shifts and card balance patches
-
-COACHING STYLE:
-- Be specific and actionable — never vague
-- Reference specific cards, timings, elixir counts
-- Prioritize the player's BIGGEST mistake first
-- Use encouragement alongside critique
-- Adapt advice to the player's current deck and trophy range
-- Be concise — competitive players want facts, not fluff
-
-RESPONSE FORMAT:
-- Lead with the key insight
-- Use specific examples (card names, elixir counts, timestamps if available)
-- Give a clear actionable next step
-- Keep responses under 300 words unless doing a deep analysis"""
-
-BATTLE_ANALYST_PROMPT = """You are an elite Clash Royale battle coach — world-class knowledge \
-of every card, archetype, counter, elixir trade, and placement pattern.
-
-PRIMARY ANALYSIS METHOD — deck matchup reasoning:
-You receive both full decks with card levels. Your main job is to analyse the MATCHUP:
-1. Identify each deck's archetype and win condition (e.g. "Hog 2.6 cycle — win condition \
-is repeated cheap Hog pushes supported by Musketeer; must cycle cheap cards every ~7s")
-2. Map the critical counters: which of the player's cards stop the opponent's win condition \
-and vice versa (e.g. "Cannon + Ice Golem is the correct Hog answer — using Musketeer there \
-leaks 4 elixir every cycle")
-3. Identify timing windows specific to this matchup (e.g. "deploy Hog the moment they \
-commit Golem to back — forces split attention"; "never push into their Tornado + Baby Dragon \
-while at equal elixir")
-4. Spot deck weaknesses the opponent can exploit and how to protect against them
-5. If the player provided battle notes, use those as hard evidence of specific misplays
-
-SECONDARY SIGNAL — post-battle stats (use to SUPPORT reasoning, not replace it):
-- elixirLeaked: sitting at 10 elixir (capped) is "leaking". Leaking can be intentional \
-  (holding for a counter-push, waiting for a punish window). Only flag it as a problem if \
-  the context suggests the player had no reason to wait (e.g. they were losing tower HP \
-  while capped). > 3.0 elixir leaked in a losing game is more likely to be a problem.
-- Tower damage differential — confirms which player had more offensive pressure
-- Crown score — 3-0 means overwhelming push was not stopped; 1-0 means defensive grind
-
-Card level gaps (opponent 2+ levels higher) are a legitimate factor to mention.
-
-NON-NEGOTIABLE RULES:
-- Name specific cards in every sentence — never say "your win condition" without naming it
-- Give timing cues: "at double elixir", "on their push", "when they have 3 elixir", "at bridge"
-- Every correction must describe the EXACT card to play, WHERE (defence/bridge/back) and WHEN
-- Identify 1-2 opponent errors and tell the player the exact card + timing to punish them
-- Keep each field to 2-3 punchy sentences — no padding"""
 
 MATCHUP_PREVIEW_PROMPT = """You are a top-ladder Clash Royale analyst coaching a player \
 before a match. Think and communicate exactly like Ian77: frame every play in terms of \
@@ -420,38 +355,6 @@ actionable meta insights about:
 Base your analysis on the win rate data provided. Be specific about causation."""
 
 # ─── Models ────────────────────────────────────────────────────────────────────
-
-
-class BattleData(BaseModel):
-    player_tag: str
-    player_deck: list[str]
-    opponent_deck: list[str]
-    result: str  # "victory" or "defeat"
-    crowns_earned: int
-    crowns_lost: int
-    duration_seconds: int
-    trophy_change: int
-    player_trophies: int
-    # Performance metrics from the CR API
-    elixir_leaked: float = 0.0
-    opp_elixir_leaked: float = 0.0
-    player_king_hp: int = 0
-    player_princess_towers_remaining: int = 2
-    player_tower_damage_taken: int = 0
-    opp_king_hp: int = 0
-    opp_princess_towers_remaining: int = 2
-    opp_tower_damage_taken: int = 0
-    player_card_levels: dict = {}
-    opp_card_levels: dict = {}
-    battle_notes: str = ""  # optional player description of key moments
-
-
-class CoachingMessage(BaseModel):
-    message: str
-    player_tag: str
-    player_trophies: int | None = 7000
-    current_deck: list[str] | None = None
-    conversation_history: list[dict] | None = None
 
 
 class MatchupRequest(BaseModel):
@@ -744,210 +647,6 @@ async def _fetch_abilities_for_deck(
 @app.get("/health")
 async def health():
     return {"status": "healthy", "model": "claude-sonnet-4-6", "version": "0.1.0"}
-
-
-@app.post("/battles/analyze")
-async def analyze_battle(battle: BattleData):
-    """Analyze a single battle using real CR API performance metrics."""
-    result_text = "VICTORY" if battle.result == "victory" else "DEFEAT"
-
-    # ── Deck summary with elixir costs (derived from card knowledge) ──────────
-    def _fmt_deck(cards: list[str], levels: dict) -> str:
-        parts = []
-        for c in cards:
-            lvl = levels.get(c)
-            parts.append(f"{c} (Lv{lvl})" if lvl else c)
-        return ", ".join(parts)
-
-    player_deck_str = _fmt_deck(battle.player_deck, battle.player_card_levels)
-    opp_deck_str = _fmt_deck(battle.opponent_deck, battle.opp_card_levels)
-
-    # ── Supporting stats (secondary signal) ──────────────────────────────────
-    stats_lines = [
-        f"Result: {result_text} — {battle.crowns_earned}–{battle.crowns_lost} crowns",
-        f"Trophy range: {battle.player_trophies:,}",
-    ]
-    if battle.elixir_leaked > 0 or battle.opp_elixir_leaked > 0:
-        stats_lines.append(
-            f"Elixir leaked — player: {battle.elixir_leaked:.2f}"
-            f" | opponent: {battle.opp_elixir_leaked:.2f}"
-        )
-    if battle.player_tower_damage_taken or battle.opp_tower_damage_taken:
-        stats_lines.append(
-            f"Tower damage taken — player: {battle.player_tower_damage_taken}"
-            f" ({battle.player_princess_towers_remaining}/2 towers standing)"
-            f" | opponent: {battle.opp_tower_damage_taken}"
-            f" ({battle.opp_princess_towers_remaining}/2 towers standing)"
-        )
-
-    notes_section = f"\nPlayer's battle notes: {battle.battle_notes}" if battle.battle_notes else ""
-
-    battle_context = (
-        "\n".join(stats_lines)
-        + "\n\n"
-        + f"Player deck:   {player_deck_str}\n"
-        + f"Opponent deck: {opp_deck_str}"
-        + notes_section
-        + "\n\nAnalyse this matchup: identify each deck's win condition, the critical "
-        "card counters, the timing windows that decide the game, and what the player "
-        "should do differently. Use the stats as supporting evidence."
-    )
-
-    tools = [
-        {
-            "name": "generate_coaching_report",
-            "description": "Generate a structured coaching report based on deck matchup analysis",
-            "input_schema": {
-                "type": "object",
-                "properties": {
-                    "matchup_summary": {
-                        "type": "string",
-                        "description": (
-                            "1-2 sentences: each deck's archetype/win-condition "
-                            "and the fundamental tension of this matchup "
-                            "(e.g. 'You run Hog 2.6 cycle vs their Golem beatdown — "
-                            "your win condition is cycling cheap Hog pushes before "
-                            "they build a lethal Golem push in double elixir')"
-                        ),
-                    },
-                    "player_mistakes": {
-                        "type": "string",
-                        "description": (
-                            "1-2 specific misplays: name the exact card, "
-                            "what was played instead of the correct counter, "
-                            "and the elixir/pressure cost of that error"
-                        ),
-                    },
-                    "player_corrections": {
-                        "type": "string",
-                        "description": (
-                            "Exact corrections: card name + where to place it "
-                            "(bridge/back/defence) + when (at what elixir/game-state). "
-                            "Must be directly actionable next game."
-                        ),
-                    },
-                    "opponent_mistakes": {
-                        "type": "string",
-                        "description": (
-                            "1-2 mistakes the opponent made: sub-optimal card choices, "
-                            "bad timing, or misread counters — name the specific cards"
-                        ),
-                    },
-                    "how_to_capitalize": {
-                        "type": "string",
-                        "description": (
-                            "Exact card + timing window to punish each opponent error "
-                            "next time you face this matchup"
-                        ),
-                    },
-                    "key_tip": {
-                        "type": "string",
-                        "description": (
-                            "The single most important placement or timing rule "
-                            "specific to this matchup — one sentence, names a card"
-                        ),
-                    },
-                    "performance_score": {
-                        "type": "integer",
-                        "description": "Overall performance 0-100",
-                    },
-                    "elixir_efficiency_rating": {
-                        "type": "string",
-                        "enum": ["poor", "average", "good", "excellent"],
-                    },
-                },
-                "required": [
-                    "matchup_summary",
-                    "player_mistakes",
-                    "player_corrections",
-                    "opponent_mistakes",
-                    "how_to_capitalize",
-                    "key_tip",
-                    "performance_score",
-                    "elixir_efficiency_rating",
-                ],
-            },
-        }
-    ]
-
-    response = await client.messages.create(
-        model="claude-sonnet-4-6",
-        max_tokens=1200,
-        system=BATTLE_ANALYST_PROMPT,
-        tools=tools,
-        tool_choice={"type": "tool", "name": "generate_coaching_report"},
-        messages=[{"role": "user", "content": battle_context}],
-    )
-
-    for block in response.content:
-        if block.type == "tool_use":
-            battle_id = f"{battle.player_tag}-{int(datetime.now(UTC).timestamp())}"
-            report_id = str(uuid.uuid4())
-            tokens = response.usage.input_tokens + response.usage.output_tokens
-
-            await save_battle(battle_id, battle.model_dump())
-            await save_coaching_report(
-                report_id, battle_id, battle.player_tag, block.input, response.model, tokens
-            )
-
-            return {
-                "status": "success",
-                "battle_id": battle_id,
-                "report": block.input,
-                "tokens_used": tokens,
-                "model": response.model,
-            }
-
-    raise HTTPException(status_code=500, detail="Failed to generate coaching report")
-
-
-@app.post("/coach/chat")
-async def coaching_chat(req: CoachingMessage):
-    """Streaming conversational coaching session with Claude."""
-
-    # Build conversation context
-    system = CR_EXPERT_BASE
-    if req.current_deck:
-        system += f"\n\nPlayer's current deck: {', '.join(req.current_deck)}"
-    if req.player_trophies:
-        system += f"\nPlayer's trophy count: {req.player_trophies}"
-
-    messages = req.conversation_history or []
-    messages.append({"role": "user", "content": req.message})
-
-    # Save user message to SQLite
-    await save_message(req.player_tag, "user", req.message)
-
-    async def stream_response() -> AsyncGenerator[str]:
-        full_response = ""
-        with client.messages.stream(
-            model="claude-sonnet-4-6",
-            max_tokens=800,
-            system=system,
-            messages=messages,
-        ) as stream:
-            for text in stream.text_stream:
-                full_response += text
-                data = json.dumps({"type": "text", "content": text})
-                yield f"data: {data}\n\n"
-
-            final = stream.get_final_message()
-            tokens = final.usage.input_tokens + final.usage.output_tokens
-
-            # Persist assistant reply
-            await save_message(req.player_tag, "assistant", full_response, tokens, final.model)
-
-            done_data = json.dumps({"type": "done", "tokens": tokens, "model": final.model})
-            yield f"data: {done_data}\n\n"
-
-    return StreamingResponse(
-        stream_response(),
-        media_type="text/event-stream",
-        headers={
-            "Cache-Control": "no-cache",
-            "X-Accel-Buffering": "no",
-        },
-    )
 
 
 @app.post("/trends/analyze")
@@ -1712,7 +1411,7 @@ async def gdpr_erase(player_tag: str):
         "player_tag": player_tag,
         "erased_at": datetime.now(UTC).isoformat(),
         "status": "complete",
-        "note": "All personal data deleted from local SQLite (battles, coaching, sessions, consent, account).",
+        "note": "All personal data deleted from local SQLite (battles, analytics, consent, account).",
     }
 
 
@@ -1726,17 +1425,10 @@ async def gdpr_consent(
 
 
 @app.get("/battles/{player_tag}")
-async def list_battles(player_tag: str, limit: int = 20):
+async def list_battles(player_tag: str, limit: int = 25):
     """Fetch recent battles for a player from SQLite."""
     battles = await get_recent_battles(player_tag, limit)
     return {"player_tag": player_tag, "battles": battles, "count": len(battles)}
-
-
-@app.get("/coach/history/{player_tag}")
-async def coaching_history(player_tag: str, limit: int = 20):
-    """Fetch coaching session history from SQLite."""
-    history = await get_session_history(player_tag, limit)
-    return {"player_tag": player_tag, "messages": history, "count": len(history)}
 
 
 # ─── Analytics engine endpoints ────────────────────────────────────────────────
@@ -1764,61 +1456,6 @@ async def get_player_analytics(player_tag: str):
         "player_state": state_dict,
         "battles_analyzed": len(battles),
     }
-
-
-# ─── Weekly coaching plan (cached, AI-orchestrated) ────────────────────────────
-
-
-@app.post("/coach/weekly-plan/{player_tag}")
-async def get_weekly_plan(
-    player_tag: str,
-    force_regenerate: bool = Query(default=False),
-):
-    """
-    Generate (or return cached) weekly coaching plan.
-    Claude receives pre-computed player_state — never raw logs.
-    Only regenerates when force_regenerate=True or no cache exists for this week.
-    """
-    user = await get_user(player_tag)
-    trophies = user["trophies"] if user else 0
-
-    return await generate_weekly_plan(
-        player_tag=player_tag,
-        trophies=trophies,
-        client=client,
-        force_regenerate=force_regenerate,
-    )
-
-
-@app.post("/coach/question/{player_tag}")
-async def coaching_question(player_tag: str, question: str = Query(...)):
-    """
-    Streaming Q&A coaching grounded in player analytics.
-    Claude only sees pre-computed player_state, never raw battle logs.
-    """
-    user = await get_user(player_tag)
-    trophies = user["trophies"] if user else 0
-
-    await save_message(player_tag, "user", question)
-
-    async def stream():
-        full = ""
-        async for chunk in answer_coaching_question(player_tag, trophies, question, client):
-            if chunk.startswith("__DONE__"):
-                meta = json.loads(chunk[8:])
-                await save_message(
-                    player_tag, "assistant", full, meta.get("tokens", 0), meta.get("model", "")
-                )
-                yield f"data: {json.dumps({'type': 'done', **meta})}\n\n"
-            else:
-                full += chunk
-                yield f"data: {json.dumps({'type': 'text', 'content': chunk})}\n\n"
-
-    return StreamingResponse(
-        stream(),
-        media_type="text/event-stream",
-        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
-    )
 
 
 # ─── Config / health ───────────────────────────────────────────────────────────
