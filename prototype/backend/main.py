@@ -453,7 +453,7 @@ def _matchup_sim(p1: list[str], o1: list[str], p2: list[str], o2: list[str]) -> 
 
 def _label_feedback(feedback: str, source: str) -> str:
     """Prefix feedback with source label so Claude can weight appropriately."""
-    label = "[Expert Player]" if source == "human" else "[AI Peer Review]"
+    label = "[Expert Player]" if source in {"human", "transcript"} else "[AI Peer Review]"
     return f"{label} {feedback}"
 
 
@@ -1164,8 +1164,10 @@ async def preview_matchup(req: MatchupRequest, background_tasks: BackgroundTasks
     if exact_fb or similar_fb:
         lines = [
             "\n\nFEEDBACK FROM PREVIOUS MATCHUP ANALYSES:",
-            "[Expert Player] entries are from top CR players; [AI Peer Review] entries are from "
-            "automated analysis. Weigh each point against your own card-data analysis — "
+            "[Expert Player] entries are from top CR players (live gameplay commentary "
+            "or direct feedback) — treat these as high-signal coaching knowledge. "
+            "[AI Peer Review] entries are from automated analysis. "
+            "Weigh each point against your own card-data analysis — "
             "incorporate feedback that aligns with what the cards show, discard any point that "
             "contradicts clear mechanics. Card data is always authoritative.",
         ]
