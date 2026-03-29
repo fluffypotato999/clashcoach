@@ -2,11 +2,11 @@ const isLocalDev = typeof window !== 'undefined' &&
   (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
 
 const API_BASE = isLocalDev
-  ? 'http://localhost:8000/api'
+  ? 'http://localhost:8001/api'
   : 'https://api.declaw.fi/api';
 
 const AI_WORKER_URL = isLocalDev
-  ? 'http://localhost:8000/api/analyze'  // Fallback to backend in local dev
+  ? 'http://localhost:8001/api/analyze'  // Fallback to backend in local dev
   : 'https://declaw-ai.workers.dev';
 
 export interface PlayerData {
@@ -266,6 +266,67 @@ export async function askCoachQuestion(tag: string, question: string): Promise<{
   const res = await fetch(`${API_BASE}/coach/question/${encodeTag(tag)}?question=${encodeURIComponent(question)}`, { method: 'POST' });
   if (!res.ok) throw new Error(`Coach question failed (${res.status})`);
   return res.json();
+}
+
+// --- Custom model (OpenAI-compatible) API ---
+
+/** System prompt sent to the user-configured model for coaching analysis. */
+const CUSTOM_MODEL_SYSTEM_PROMPT =
+  'You are ClashCoach AI, an elite Clash Royale coach. ' +
+  'Analyze the provided player data and recent battles. ' +
+  'Give a concise coaching report covering: win-rate trend, ' +
+  'deck strengths and weaknesses, matchup problems, tilt risk, ' +
+  'and one clear priority action item. Be specific with card names.';
+
+/**
+ * Runs a coaching analysis using the user-configured OpenAI-compatible
+ * endpoint. The API call is made directly from the browser — the key
+ * never touches the ClashCoach backend.
+ *
+ * @param config - User-supplied endpoint, API key, and model name.
+ * @param playerData - Raw player profile object.
+ * @param battles - Recent battle objects (up to 20 used).
+ * @returns The model's coaching response text.
+ * @throws Error with a descriptive message on non-2xx status.
+ */
+export async function fetchCustomModelAnalysis(
+  config: { baseUrl: string; apiKey: string; model: string },
+  playerData: Record<string, unknown>,
+  battles: Record<string, unknown>[]
+): Promise<string> {
+  const userPrompt =
+    `Analyze this Clash Royale player and provide a coaching report.\n\n` +
+    `PLAYER DATA:\n${JSON.stringify(playerData, null, 2)}\n\n` +
+    `RECENT BATTLES (last ${Math.min(battles.length, 20)}):\n` +
+    `${JSON.stringify(battles.slice(0, 20), null, 2)}`;
+
+  const url = `${config.baseUrl.replace(/\/$/, '')}/chat/completions`;
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${config.apiKey}`,
+    },
+    body: JSON.stringify({
+      model: config.model,
+      messages: [
+        { role: 'system', content: CUSTOM_MODEL_SYSTEM_PROMPT },
+        { role: 'user', content: userPrompt },
+      ],
+      max_tokens: 1200,
+      temperature: 0.7,
+    }),
+  });
+
+  if (!res.ok) {
+    const body = await res.text().catch(() => '');
+    throw new Error(`Model API error ${res.status}${body ? `: ${body}` : ''}`);
+  }
+
+  const data = (await res.json()) as {
+    choices?: { message?: { content?: string } }[];
+  };
+  return data.choices?.[0]?.message?.content ?? 'No response from model.';
 }
 
 // Payment API functions

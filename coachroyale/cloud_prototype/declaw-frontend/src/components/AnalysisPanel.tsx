@@ -1,10 +1,16 @@
-import { useState } from 'react';
+import { useState, useCallback } from 'react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Separator } from '@/components/ui/separator';
 import { Brain, Zap, Swords, BarChart3, MessageSquare, RefreshCw } from 'lucide-react';
-import { fetchQuickAnalysis, fetchExperimentalDeepAnalysis, fetchDeepAnalysis, syncPlayer } from '@/lib/api';
+import {
+  fetchQuickAnalysis,
+  fetchExperimentalDeepAnalysis,
+  fetchDeepAnalysis,
+  fetchCustomModelAnalysis,
+  syncPlayer,
+} from '@/lib/api';
 import type { PlayerData, Battle } from '@/lib/api';
 import { useAuth } from '@/hooks/useAuth';
 import { useSubscription } from '@/hooks/useSubscription';
@@ -13,6 +19,8 @@ import { canUse, incrementUsage, getRemainingUses } from '@/lib/usage';
 import { PlayerAnalyticsPanel } from '@/components/PlayerAnalytics';
 import { CoachChat } from '@/components/CoachChat';
 import { UpgradeCard } from '@/components/UpgradeButton';
+import { ModelConfigPanel } from '@/components/ModelConfigPanel';
+import { getModelConfig } from '@/lib/modelConfig';
 
 interface AnalysisPanelProps {
   player: PlayerData;
@@ -64,8 +72,13 @@ export function AnalysisPanel({ player, battles = [] }: AnalysisPanelProps) {
   const [syncing, setSyncing] = useState(false);
   const [syncResult, setSyncResult] = useState<string | null>(null);
   const [isExperimental, setIsExperimental] = useState(false);
+  const [customConfig, setCustomConfig] = useState(() => getModelConfig());
   const { user } = useAuth();
   const { isPro, limits } = useSubscription();
+
+  const refreshCustomConfig = useCallback(() => {
+    setCustomConfig(getModelConfig());
+  }, []);
 
   const quickLimit = isPro ? limits.quick_analysis : FREE_QUICK_LIMIT;
   const deepLimit = isPro ? limits.deep_analysis : FREE_DEEP_LIMIT;
@@ -192,6 +205,36 @@ export function AnalysisPanel({ player, battles = [] }: AnalysisPanelProps) {
     }
   }
 
+  async function handleCustomModelAnalysis() {
+    if (!customConfig) return;
+    setLoading(true);
+    setActiveType('custom');
+    setError(null);
+    setResult(null);
+    setIsExperimental(true);
+    try {
+      const text = await fetchCustomModelAnalysis(
+        customConfig,
+        player as unknown as Record<string, unknown>,
+        battles as unknown as Record<string, unknown>[]
+      );
+      setResult(text);
+
+      if (user) {
+        saveAnalysis({
+          player_tag: player.tag,
+          analysis_type: 'deep_analysis',
+          result: text,
+          model: customConfig.model,
+        }).catch(e => console.error('Failed to save analysis:', e));
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Custom model analysis failed');
+    } finally {
+      setLoading(false);
+    }
+  }
+
   return (
     <div className="space-y-4">
       {/* Sync Button */}
@@ -286,7 +329,7 @@ export function AnalysisPanel({ player, battles = [] }: AnalysisPanelProps) {
         <UpgradeCard feature="Deep Analysis" />
       )}
 
-      {/* Experimental Qwen deep analysis (available to all users) */}
+      {/* Experimental deep analysis (backend AI worker) */}
       <Card className="glass-card border-amber-500/30">
         <CardContent className="p-4">
           <div className="flex items-center gap-2 mb-3">
@@ -310,15 +353,41 @@ export function AnalysisPanel({ player, battles = [] }: AnalysisPanelProps) {
               ? 'Analyzing...'
               : !isPro && deepRemaining <= 0
                 ? 'Daily limit reached'
-                : 'Run Deep Analysis (Qwen)'}
+                : 'Run Deep Analysis (Beta)'}
           </Button>
-          <div className="flex items-center justify-between mt-2">
-            <p className="text-xs text-muted-foreground">
-              Powered by Qwen AI &mdash; {isPro ? 'unlimited' : `${deepRemaining}/${deepLimit} remaining today`}
-            </p>
-          </div>
+          <p className="text-xs text-muted-foreground mt-2">
+            Powered by backend AI worker &mdash; {isPro ? 'unlimited' : `${deepRemaining}/${deepLimit} remaining today`}
+          </p>
         </CardContent>
       </Card>
+
+      {/* Custom model config + analysis */}
+      <ModelConfigPanel onConfigChange={refreshCustomConfig} />
+
+      {customConfig && (
+        <Card className="glass-card border-violet-500/30">
+          <CardContent className="p-4">
+            <div className="flex items-center gap-2 mb-3">
+              <Brain className="h-4 w-4 text-violet-400" />
+              <h3 className="text-sm font-semibold text-foreground">Custom Model Analysis</h3>
+            </div>
+            <p className="text-[11px] text-muted-foreground mb-3 truncate">
+              {customConfig.model} &middot; {customConfig.baseUrl}
+            </p>
+            <Button
+              className="w-full h-12 border bg-violet-500/10 hover:bg-violet-500/20 text-violet-400 border-violet-500/30"
+              onClick={handleCustomModelAnalysis}
+              disabled={loading}
+            >
+              <Brain className="h-5 w-5 mr-2" />
+              {loading && activeType === 'custom' ? 'Analyzing...' : `Run with ${customConfig.model}`}
+            </Button>
+            <p className="text-xs text-muted-foreground mt-2">
+              Calls your endpoint directly from the browser.
+            </p>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Loading state */}
       {loading && (
@@ -350,9 +419,13 @@ export function AnalysisPanel({ player, battles = [] }: AnalysisPanelProps) {
             {isExperimental && (
               <div className="flex items-center gap-1.5 mb-3">
                 <span className="inline-flex items-center rounded-md bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-500 ring-1 ring-inset ring-amber-500/30">
-                  Experimental
+                  {activeType === 'custom' ? 'Custom Model' : 'Experimental'}
                 </span>
-                <span className="text-[10px] text-muted-foreground">Powered by Qwen AI</span>
+                <span className="text-[10px] text-muted-foreground">
+                  {activeType === 'custom' && customConfig
+                    ? `Powered by ${customConfig.model}`
+                    : 'Powered by backend AI worker'}
+                </span>
               </div>
             )}
             <div
