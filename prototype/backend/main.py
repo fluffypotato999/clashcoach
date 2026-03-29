@@ -415,6 +415,14 @@ Base your analysis on the win rate data provided. Be specific about causation.""
 # ─── Models ────────────────────────────────────────────────────────────────────
 
 
+class LLMConfig(BaseModel):
+    """User-supplied OpenAI-compatible endpoint credentials."""
+
+    api_key: str
+    base_url: str
+    model: str
+
+
 class MatchupRequest(BaseModel):
     player_deck: list[str]
     opp_deck: list[str]
@@ -422,6 +430,7 @@ class MatchupRequest(BaseModel):
     opp_card_levels: dict[str, int] = {}
     player_deck_imgs: list[str] = []  # used to detect evo/hero variants
     opp_deck_imgs: list[str] = []
+    llm_config: LLMConfig | None = None  # user-supplied model; None → use backend default
 
 
 class MatchupFeedbackRequest(BaseModel):
@@ -874,6 +883,113 @@ def _fmt_deck_with_meta(
     return ", ".join(parts)
 
 
+MATCHUP_JSON_SCHEMA = """{
+  "player_win_pct": <integer 0-100>,
+  "win_reasoning": "<2 sentences: archetypes + structural elixir advantage + key card interaction>",
+  "matchup_label": "<archetype vs archetype — one-word advantage>",
+  "single_elixir": "<2-3 sentences: correct opener, expected opponent response, elixir position heading into double>",
+  "double_elixir": "<2-3 sentences: who has structural advantage, how to execute win condition, whether chip-for-elixir is correct>"
+}"""
+
+CUSTOM_MODEL_TIMEOUT = 120.0  # seconds — open-weight models can be slow
+
+
+async def _call_custom_model(
+    llm_config: "LLMConfig", system_prompt: str, user_message: str
+) -> dict:
+    """Call an OpenAI-compatible /chat/completions endpoint and parse JSON output.
+
+    Uses JSON mode when the model supports it (response_format: json_object).
+    Falls back to prompt-guided JSON parsing when the model returns prose.
+
+    Args:
+        llm_config: User-supplied endpoint, key, and model name.
+        system_prompt: System instructions (the full MATCHUP_PREVIEW_PROMPT).
+        user_message: Deck context block passed as the user turn.
+
+    Returns:
+        Parsed matchup preview dict with the five required keys.
+
+    Raises:
+        HTTPException: On network error, non-2xx status, or JSON parse failure.
+    """
+    import httpx as _httpx  # noqa: PLC0415 (already imported at module level for proxy)
+
+    json_instruction = (
+        "\n\nReturn ONLY a JSON object — no markdown fences, no prose, no explanation. "
+        f"Schema:\n{MATCHUP_JSON_SCHEMA}"
+    )
+
+    payload = {
+        "model": llm_config.model,
+        "messages": [
+            {"role": "system", "content": system_prompt + json_instruction},
+            {"role": "user", "content": user_message},
+        ],
+        "max_tokens": 1200,
+        "temperature": 0.6,
+    }
+
+    base = llm_config.base_url.rstrip("/")
+    url = f"{base}/chat/completions"
+    headers = {
+        "Content-Type": "application/json",
+        "Authorization": f"Bearer {llm_config.api_key}",
+    }
+
+    try:
+        async with _httpx.AsyncClient(timeout=CUSTOM_MODEL_TIMEOUT) as http:
+            resp = await http.post(url, json=payload, headers=headers)
+    except _httpx.RequestError as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Could not reach custom model endpoint: {exc}",
+        ) from exc
+
+    if resp.status_code != 200:  # noqa: PLR2004
+        raise HTTPException(
+            status_code=502,
+            detail=f"Custom model returned HTTP {resp.status_code}: {resp.text[:300]}",
+        )
+
+    data = resp.json()
+    raw_text: str = data["choices"][0]["message"]["content"]
+
+    # Strip optional markdown fences
+    stripped = raw_text.strip()
+    if stripped.startswith("```"):
+        stripped = stripped.split("```")[1]
+        stripped = stripped.removeprefix("json").strip()
+        # Remove trailing fence if present
+        if "```" in stripped:
+            stripped = stripped[: stripped.rfind("```")]
+
+    try:
+        preview = json.loads(stripped)
+    except json.JSONDecodeError as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Custom model did not return valid JSON: {exc} — raw: {raw_text[:300]}",
+        ) from exc
+
+    required = {
+        "player_win_pct",
+        "win_reasoning",
+        "matchup_label",
+        "single_elixir",
+        "double_elixir",
+    }
+    missing = required - preview.keys()
+    if missing:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Custom model response missing fields: {missing}. Got: {list(preview.keys())}",
+        )
+
+    preview["player_win_pct"] = max(0, min(100, int(preview["player_win_pct"])))
+    return preview
+
+
 @app.post("/matchup/preview")
 async def preview_matchup(req: MatchupRequest, background_tasks: BackgroundTasks):  # noqa: PLR0912, PLR0915
     """Pre-battle matchup analysis: win probability, elixir phase shifts, key strategy."""
@@ -1153,6 +1269,16 @@ async def preview_matchup(req: MatchupRequest, background_tasks: BackgroundTasks
             },
         }
     ]
+
+    # ── Route to user-configured model or backend default ───────────────────────
+    if req.llm_config:
+        preview = await _call_custom_model(req.llm_config, MATCHUP_PREVIEW_PROMPT, deck_context)
+        return {
+            "status": "success",
+            "preview": preview,
+            "tokens_used": 0,
+            "model": f"{req.llm_config.model} (custom)",
+        }
 
     try:
         response = await client.messages.create(

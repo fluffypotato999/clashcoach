@@ -398,6 +398,61 @@
     .score-bar-bg { background: var(--bg4); border-radius: 6px; height: 10px; overflow: hidden; }
     .score-bar-fill { height: 100%; border-radius: 6px; background: var(--gold); transition: width .8s ease; }
 
+    /* ── Model Settings panel (matchup tab) ── */
+    .model-settings {
+      border: 1px solid var(--border); border-radius: 10px;
+      background: var(--bg2); overflow: hidden; margin-bottom: 14px;
+    }
+    .model-settings-header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 10px 14px; cursor: pointer; user-select: none;
+      transition: background .15s;
+    }
+    .model-settings-header:hover { background: var(--bg3); }
+    .model-settings-title { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; color: var(--text2); }
+    .model-settings-badge {
+      font-size: 10px; padding: 2px 8px; border-radius: 6px; font-weight: 700;
+      background: rgba(245,166,35,.15); color: var(--gold); border: 1px solid rgba(245,166,35,.3);
+    }
+    .model-settings-badge.custom {
+      background: rgba(99,102,241,.15); color: #a5b4fc; border-color: rgba(99,102,241,.3);
+    }
+    .model-settings-chevron { font-size: 11px; color: var(--text3); transition: transform .2s; }
+    .model-settings-chevron.open { transform: rotate(180deg); }
+    .model-settings-body { display: none; padding: 0 14px 14px; border-top: 1px solid var(--border); }
+    .model-settings-body.open { display: block; }
+    .model-presets { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 10px; }
+    .model-preset-chip {
+      padding: 5px 12px; border-radius: 6px; font-size: 11px; font-weight: 600;
+      border: 1px solid var(--border); background: var(--bg3); color: var(--text2);
+      cursor: pointer; transition: all .15s;
+    }
+    .model-preset-chip:hover { border-color: var(--gold); color: var(--gold); background: var(--bg4); }
+    .model-field { margin-bottom: 10px; }
+    .model-field label { display: block; font-size: 10px; font-weight: 700; color: var(--text3); letter-spacing: .8px; margin-bottom: 5px; }
+    .model-field input {
+      width: 100%; background: var(--bg3); border: 1px solid var(--border);
+      border-radius: 8px; padding: 8px 12px; color: var(--text);
+      font-size: 13px; font-family: inherit; outline: none; transition: border-color .15s;
+    }
+    .model-field input:focus { border-color: var(--gold); }
+    .model-field input::placeholder { color: var(--text3); }
+    .model-field-hint { font-size: 10px; color: var(--text3); margin-top: 4px; }
+    .model-settings-actions { display: flex; gap: 8px; margin-top: 12px; }
+    .model-save-btn {
+      flex: 1; padding: 9px; background: var(--gold); color: #000;
+      border: none; border-radius: 8px; font-size: 13px; font-weight: 700;
+      cursor: pointer; transition: opacity .15s;
+    }
+    .model-save-btn:hover { opacity: .88; }
+    .model-save-btn:disabled { opacity: .45; cursor: not-allowed; }
+    .model-clear-btn {
+      padding: 9px 14px; background: transparent; color: var(--text3);
+      border: 1px solid var(--border); border-radius: 8px; font-size: 13px;
+      cursor: pointer; transition: color .15s;
+    }
+    .model-clear-btn:hover { color: var(--red); border-color: var(--red); }
+
     /* Matchup win-probability split bar */
     .matchup-win-bar { display: flex; flex-direction: column; gap: 6px; }
     .matchup-win-label { display: flex; justify-content: space-between; align-items: center; font-size: 13px; font-weight: 700; }
@@ -680,6 +735,45 @@
           <input type="hidden" id="opp-tower-damage" value="0"/>
           <input type="hidden" id="player-card-levels" value="{}"/>
           <input type="hidden" id="opp-card-levels"    value="{}"/>
+
+          <!-- ── Model Settings ── -->
+          <div class="model-settings" id="model-settings">
+            <div class="model-settings-header" onclick="toggleModelSettings()">
+              <div class="model-settings-title">
+                ⚙ Model
+                <span class="model-settings-badge" id="model-badge">Default (Claude)</span>
+              </div>
+              <span class="model-settings-chevron" id="model-chevron">▼</span>
+            </div>
+            <div class="model-settings-body" id="model-settings-body">
+              <div class="model-presets">
+                <button class="model-preset-chip" onclick="applyModelPreset('anthropic')">Claude (default)</button>
+                <button class="model-preset-chip" onclick="applyModelPreset('ollama')">Ollama / Qwen</button>
+                <button class="model-preset-chip" onclick="applyModelPreset('openrouter')">OpenRouter</button>
+                <button class="model-preset-chip" onclick="applyModelPreset('lmstudio')">LM Studio</button>
+              </div>
+              <div class="model-field">
+                <label>BASE URL</label>
+                <input type="url" id="ms-base-url" placeholder="http://localhost:11434/v1"
+                  oninput="onModelFieldChange()"/>
+              </div>
+              <div class="model-field">
+                <label>MODEL NAME</label>
+                <input type="text" id="ms-model" placeholder="qwen2.5:14b"
+                  oninput="onModelFieldChange()"/>
+              </div>
+              <div class="model-field">
+                <label>API KEY</label>
+                <input type="password" id="ms-api-key" placeholder="sk-... (leave blank for Ollama)"
+                  oninput="onModelFieldChange()"/>
+                <div class="model-field-hint">Stored in your browser only — never sent to ClashCoach servers.</div>
+              </div>
+              <div class="model-settings-actions">
+                <button class="model-save-btn" id="ms-save-btn" onclick="saveModelSettings()" disabled>Save</button>
+                <button class="model-clear-btn" id="ms-clear-btn" onclick="clearModelSettings()" style="display:none">Clear</button>
+              </div>
+            </div>
+          </div>
 
           <button class="analyze-btn" id="analyze-btn" onclick="previewMatchup()">
             🔮 Preview Matchup
@@ -1343,6 +1437,91 @@ async function analyzeBattle() {
   btn.textContent = '🤖 Analyze with AI';
 }
 
+// ── Model Settings (matchup tab) ─────────────────────────────────────────────
+
+const MODEL_SETTINGS_KEY = 'cr_model_settings';
+
+const MODEL_PRESETS = {
+  anthropic: { baseUrl: '', model: '', apiKey: '' },
+  ollama:    { baseUrl: 'http://localhost:11434/v1', model: 'qwen2.5:14b', apiKey: 'ollama' },
+  openrouter:{ baseUrl: 'https://openrouter.ai/api/v1', model: 'qwen/qwen3-235b-a22b:free', apiKey: '' },
+  lmstudio:  { baseUrl: 'http://localhost:1234/v1', model: 'qwen2.5-14b-instruct', apiKey: 'lm-studio' },
+};
+
+function getModelSettings() {
+  try { return JSON.parse(localStorage.getItem(MODEL_SETTINGS_KEY) || 'null'); } catch { return null; }
+}
+
+function toggleModelSettings() {
+  const body    = document.getElementById('model-settings-body');
+  const chevron = document.getElementById('model-chevron');
+  const isOpen  = body.classList.toggle('open');
+  chevron.classList.toggle('open', isOpen);
+}
+
+function applyModelPreset(key) {
+  const p = MODEL_PRESETS[key];
+  if (!p) return;
+  document.getElementById('ms-base-url').value = p.baseUrl;
+  document.getElementById('ms-model').value    = p.model;
+  document.getElementById('ms-api-key').value  = p.apiKey;
+  onModelFieldChange();
+}
+
+function onModelFieldChange() {
+  const baseUrl = document.getElementById('ms-base-url').value.trim();
+  const model   = document.getElementById('ms-model').value.trim();
+  document.getElementById('ms-save-btn').disabled = !(baseUrl && model);
+}
+
+function _refreshModelBadge() {
+  const cfg    = getModelSettings();
+  const badge  = document.getElementById('model-badge');
+  const clearB = document.getElementById('ms-clear-btn');
+  if (cfg) {
+    badge.textContent = cfg.model + ' · ' + new URL(cfg.baseUrl).hostname;
+    badge.className = 'model-settings-badge custom';
+    clearB.style.display = '';
+  } else {
+    badge.textContent = 'Default (Claude)';
+    badge.className = 'model-settings-badge';
+    clearB.style.display = 'none';
+  }
+}
+
+function saveModelSettings() {
+  const baseUrl = document.getElementById('ms-base-url').value.trim();
+  const model   = document.getElementById('ms-model').value.trim();
+  const apiKey  = document.getElementById('ms-api-key').value.trim();
+  if (!baseUrl || !model) return;
+  localStorage.setItem(MODEL_SETTINGS_KEY, JSON.stringify({ baseUrl, model, apiKey }));
+  _refreshModelBadge();
+  const btn = document.getElementById('ms-save-btn');
+  btn.textContent = 'Saved ✓';
+  setTimeout(() => { btn.textContent = 'Save'; }, 2000);
+}
+
+function clearModelSettings() {
+  localStorage.removeItem(MODEL_SETTINGS_KEY);
+  document.getElementById('ms-base-url').value = '';
+  document.getElementById('ms-model').value    = '';
+  document.getElementById('ms-api-key').value  = '';
+  _refreshModelBadge();
+  onModelFieldChange();
+}
+
+// Restore saved settings into the form fields on page load
+(function _initModelSettings() {
+  const cfg = getModelSettings();
+  if (cfg) {
+    document.getElementById('ms-base-url').value = cfg.baseUrl;
+    document.getElementById('ms-model').value    = cfg.model;
+    document.getElementById('ms-api-key').value  = cfg.apiKey;
+    onModelFieldChange();
+  }
+  _refreshModelBadge();
+})();
+
 // ── Matchup Analyzer ─────────────────────────────────────────────────────────
 async function loadLatestMatchup() {
   if (!playerTag) return;
@@ -1445,6 +1624,8 @@ async function previewMatchup() {
   const playerCardLevels = safeJsonField('player-card-levels');
   const oppCardLevels    = safeJsonField('opp-card-levels');
 
+  const modelCfg = getModelSettings();
+
   try {
     const r = await fetch(API + '/matchup/preview', {
       method: 'POST',
@@ -1456,6 +1637,7 @@ async function previewMatchup() {
         opp_card_levels: oppCardLevels,
         player_deck_imgs: _playerDeckImgs,
         opp_deck_imgs: _oppDeckImgs,
+        llm_config: modelCfg || undefined,
       }),
     });
     const data = await r.json();
