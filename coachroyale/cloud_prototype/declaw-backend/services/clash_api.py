@@ -43,9 +43,9 @@ def _encode_tag(tag: str) -> str:
         tag: Raw tag string, optionally prefixed with '#'.
 
     Returns:
-        URL-safe encoded tag.
+        URL-safe encoded tag with leading # included as %23.
     """
-    return quote(tag.lstrip("#").upper(), safe="")
+    return quote(f"#{tag.lstrip('#').upper()}", safe="")
 
 
 # -- API calls (synchronous) --------------------------------------------------

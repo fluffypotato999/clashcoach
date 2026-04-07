@@ -7,7 +7,7 @@ const API_BASE = isLocalDev
 
 const AI_WORKER_URL = isLocalDev
   ? 'http://localhost:8001/api/analyze'  // Fallback to backend in local dev
-  : 'https://declaw-ai.workers.dev';
+  : 'https://declaw-ai.siddharth-denduluri.workers.dev';
 
 export interface PlayerData {
   name: string;

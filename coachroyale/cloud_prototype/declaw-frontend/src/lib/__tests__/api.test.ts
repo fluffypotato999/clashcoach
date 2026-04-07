@@ -12,7 +12,7 @@ import {
 
 // In jsdom (vitest), window.location.hostname is 'localhost',
 // so api.ts resolves to the local dev URL.
-const API_BASE = 'http://localhost:8000/api';
+const API_BASE = 'http://localhost:8001/api';
 
 // Mock global fetch
 const mockFetch = vi.fn();

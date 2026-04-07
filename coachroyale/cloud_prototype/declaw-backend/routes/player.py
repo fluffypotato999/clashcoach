@@ -32,43 +32,30 @@ def _normalise_battles(raw_battles: list, player_tag: str) -> list[dict]:
 
 @player_bp.route("/api/player/<tag>")
 def player_profile(tag: str):
-    """GET player profile with normalisation.
+    """GET player profile — raw CR API shape for frontend compatibility.
 
     Args:
         tag: Clash Royale player tag.
 
     Returns:
-        JSON normalised player profile.
+        JSON player profile in raw CR API camelCase format.
     """
     raw_data, status = fetch_player(tag)
-    if status != 200:
-        return jsonify(raw_data), status
-
-    normalised = normalise_player(raw_data)
-    return jsonify(normalised), 200
+    return jsonify(raw_data), status
 
 
 @player_bp.route("/api/player/<tag>/battles")
 def player_battles(tag: str):
-    """GET player battles with normalisation.
+    """GET player battles — raw CR API shape for frontend compatibility.
 
     Args:
         tag: Clash Royale player tag.
 
     Returns:
-        JSON list of normalised battles.
+        JSON list of battles in raw CR API format (team/opponent arrays).
     """
-    player_data, player_status = fetch_player(tag)
-    if player_status != 200:
-        return jsonify(player_data), player_status
-
-    raw_battles, battle_status = fetch_battle_log(tag)
-    if battle_status != 200:
-        return jsonify(raw_battles), battle_status
-
-    player_tag = player_data.get("tag", tag)
-    normalised = _normalise_battles(raw_battles, player_tag)
-    return jsonify(normalised), 200
+    raw_battles, status = fetch_battle_log(tag)
+    return jsonify(raw_battles), status
 
 
 @player_bp.route("/api/player/<tag>/sync", methods=["POST"])
