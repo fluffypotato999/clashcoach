@@ -1,7 +1,9 @@
 """
-ClashCoach AI — Backend Prototype
-FastAPI + Claude API (claude-sonnet-4-6)
+ClashCoach AI — Backend
+AI engine: fine-tuned clash-royale-coach (local) or Claude API (prototype fallback)
 Run: uvicorn main:app --reload --port 8000
+
+Set USE_LOCAL_MODEL=true in .env to use the local fine-tuned model.
 """
 
 import os
@@ -11,7 +13,6 @@ from typing import AsyncGenerator, Optional
 from datetime import datetime, UTC
 
 import uuid
-import anthropic
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
@@ -25,7 +26,17 @@ from database import (
 
 load_dotenv()
 
-app = FastAPI(title="ClashCoach AI API", version="0.1.0")
+# ── AI client (local fine-tuned model or Claude fallback) ──────────────────────
+if os.environ.get("USE_LOCAL_MODEL", "true").lower() == "true":
+    from local_model_client import LocalModelClient
+    client = LocalModelClient()
+    _using_local = True
+else:
+    import anthropic
+    client = anthropic.Anthropic(api_key=os.environ.get("ANTHROPIC_API_KEY"))
+    _using_local = False
+
+app = FastAPI(title="ClashCoach AI API", version="0.2.0")
 
 @app.on_event("startup")
 async def startup():
@@ -117,14 +128,23 @@ class MetaTrendData(BaseModel):
 
 @app.get("/health")
 async def health():
-    return {"status": "healthy", "model": "claude-sonnet-4-6", "version": "0.1.0"}
+    model = os.environ.get("LOCAL_MODEL_NAME", "clash-royale-coach") if _using_local else "claude-sonnet-4-6"
+    return {"status": "healthy", "model": model, "engine": "local" if _using_local else "claude", "version": "0.2.0"}
 
 
 @app.post("/battles/analyze")
 async def analyze_battle(battle: BattleData):
     """Analyze a single battle and return AI coaching report."""
 
-    battle_context = f"""
+    # Inject live card stats for both decks — model never recalls stats from weights
+    card_injection = ""
+    if _using_local:
+        from local_model_client import LocalModelClient
+        card_injection = "\n" + LocalModelClient.inject_card_data(
+            "", battle.player_deck, battle.opponent_deck
+        ).split("\n\n")[0] + "\n\n"  # prepend CARD_DATABASE block only
+
+    battle_context = card_injection + f"""
     Player: {battle.player_tag} ({battle.player_trophies} trophies)
     Result: {battle.result.upper()}
     Duration: {battle.duration_seconds}s
