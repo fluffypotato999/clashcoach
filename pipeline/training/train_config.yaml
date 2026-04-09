@@ -41,7 +41,7 @@ lora_target: q_proj,k_proj,v_proj,o_proj,gate_proj,up_proj,down_proj
 #             "user_tag":"human","assistant_tag":"gpt","system_tag":"system" }
 # }
 dataset: cr_coaching
-template: deepseek3      # VERIFY this — may need deepseek3, r1, or qwen3
+template: deepseek_r1    # Correct for DeepSeek-R1 distilled models (validated by declaw)
 cutoff_len: 2048
 max_samples: 20000
 overwrite_cache: true
