@@ -2,7 +2,7 @@
 ### Template: deepseek_r1  (preserves <think> CoT format)
 ### Training method: LoRA (fits in 34GB VRAM with headroom)
 
-model_name_or_path: /data/models/DeepSeek-R1-Distill-Qwen-7B
+model_name_or_path: /data/models/DeepSeek-R1-0528-Qwen3-8B
 
 ### Dataset
 dataset: clashcoach_sft
