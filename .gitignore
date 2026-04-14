@@ -38,3 +38,10 @@ cdk.out/
 .env*
 prototype/backend/clashcoach_dev.db
 =
+
+# Pipeline data outputs (not source)
+prototype/backend/ingested_transcripts.json
+*_analysis.txt
+*_cr_summary.txt
+test_qwenvl.py
+test_sonnet_transcript.py

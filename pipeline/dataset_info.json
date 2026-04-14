@@ -1,0 +1,9 @@
+{
+  "clashcoach_sft": {
+    "file_name": "coaching_pairs.jsonl",
+    "formatting": "sharegpt",
+    "columns": {
+      "messages": "conversations"
+    }
+  }
+}
