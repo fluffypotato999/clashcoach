@@ -30,8 +30,8 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
-# Start Flask backend on port 8000
-echo "Starting Flask backend on http://localhost:8000 ..."
+# Start Flask backend on port 8001
+echo "Starting Flask backend on http://localhost:8001 ..."
 cd "$BACKEND_DIR"
 source venv/bin/activate
 python -c "
@@ -39,7 +39,7 @@ from dotenv import load_dotenv
 load_dotenv('$ENV_FILE')
 from app import create_app
 app = create_app()
-app.run(host='0.0.0.0', port=8000, debug=True)
+app.run(host='0.0.0.0', port=8001, debug=True)
 " &
 BACKEND_PID=$!
 
@@ -64,8 +64,8 @@ echo "============================================"
 echo "  CoachRoyale Local Test Environment"
 echo "============================================"
 echo "  Frontend:  http://localhost:5173"
-echo "  Backend:   http://localhost:8000"
-echo "  Health:    http://localhost:8000/api/health"
+echo "  Backend:   http://localhost:8001"
+echo "  Health:    http://localhost:8001/api/health"
 echo "============================================"
 echo ""
 echo "Press Ctrl+C to stop all services"

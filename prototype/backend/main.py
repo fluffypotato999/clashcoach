@@ -35,6 +35,7 @@ from database import (
     export_player_data,
     get_all_battles_for_calibration,
     get_all_matchup_feedback,
+    get_db,
     get_recent_battles,
     get_user,
     init_db,
@@ -73,6 +74,7 @@ MIN_BATTLES_FOR_CALIBRATION = 5  # min matching battles before reporting empiric
 CALIBRATION_JACCARD_THRESHOLD = 0.35  # Jaccard ≥ 0.35 ≈ 4+ cards in common per side
 CALIBRATION_WIN_PCT_TOLERANCE = 15  # model win% should stay within this many points of empirical
 
+
 WIKI_BASE = "https://clashroyale.fandom.com/wiki"
 WIKI_TIMEOUT = 8  # seconds
 
@@ -97,266 +99,94 @@ client = anthropic.AsyncAnthropic(api_key=os.environ.get("ANTHROPIC_API_KEY"))
 # ─── System Prompts ────────────────────────────────────────────────────────────
 
 MATCHUP_PREVIEW_PROMPT = """You are a top-ladder Clash Royale analyst coaching a player \
-before a match. Think and communicate exactly like Ian77: frame every play in terms of \
-what it forces from the opponent, what it costs them, and what that opens up next.
+before a match.
 
-HOW TOP PLAYERS THINK (apply this throughout):
-- Identify the matchup-warping card FIRST. Before writing any phase advice, identify the \
-  ONE card in either deck whose UNIQUE MECHANIC (reflection, invisibility, knockback, \
-  phasing, shield, etc.) most warps this specific matchup. Name it explicitly: "The Monk's \
-  reflect completely changes how you commit your win condition — every push must account for \
-  the reflect window." Frame all subsequent phase advice around this constraint. If no single \
-  card has a truly warping mechanic here, state that and proceed normally.
-- Every play forces something. Ask: what does this make the opponent spend, and is that \
-  elixir coming out of their counter to my win condition? "Forcing out their Log for 2e \
-  is a negative trade for them." Frame advice this way.
-- Constant pressure creates affordability gaps. If you pressure both lanes or in rapid \
-  succession, the opponent literally cannot afford to answer everything — exploit those \
-  gaps. "Abuse the fact that they can't afford everything if you pressure properly."
-- Chip accumulates. Small damage from abilities, split pushes, and support troops often \
-  exceeds the win condition itself. Note when chip is the real win condition.
-- Trading tower HP for elixir advantage is correct in the right context. If ignoring \
-  a threat to stay up in elixir lets you win the next exchange, say so explicitly — \
-  "all the damage they're getting is you staying up elixir for the counterpush."
-- Vary defensive responses. Against cycle decks, using different counters each rotation \
-  (e.g. troops one time, spell + cheap card the next) prevents the opponent from \
-  perfecting their offense and saves your counters at different cycle positions.
-- Passive plays exist. When you don't have key cards in hand, cycling cheap cards or \
-  dropping a building is correct — it gets you back to what you need faster.
-- Evo cycling is the early game priority. Play cheapest cards first to cycle to your \
-  evolution faster — don't over-commit until the evo is on deck.
-- Be aggressive when evolutions are in cycle, conservative when they're away. If you \
-  have your evo ready, you can afford to push harder because you know you can defend. \
-  When the evo is away, preserve it — don't waste it on a rotation where it won't win.
-- Splitting in the back > rushing at the bridge for swarm cards. Split forces the \
-  opponent to deal with two threats; a single cheap spell can no longer clear both sides.
-- Simultaneous offense + defense wins games. Playing a cheap defensive spell on one \
-  side while your win condition goes in the other lane is the most efficient use of elixir \
-  — the opponent has to decide which side to address.
-- Predictive spell placement. Anticipate where the opponent will play their next card \
-  and pre-place your spell to punish it before they commit.
-- Defensive spells are underused. A well-timed Poison or Fireball on a push is often \
-  better than trying to defend with troops alone — especially against spawner pushes or \
-  glass cannons stacked behind a tank.
-- Same-lane pressure punishes. If the opponent builds a push in one lane, counter-pushing \
-  the same lane (not the opposite) forces them to either defend or take damage while \
-  their own push is live.
-- Track which key defensive cards the opponent has spent. "They have no BB right now" \
-  or "they just used Valk — push before it cycles back." Tell the player which 1–2 cards \
-  to watch, and when the window opens after those are spent.
-- King tower activation is a named early goal. Against Hog or bridge spam, deliberately \
-  play cards that funnel the first push into the king tower — the passive tower bonus \
-  changes the entire defensive math for the rest of the game.
-- Double evo timing is the decisive push window. The moment both evos are ready \
-  simultaneously is the highest-value push in the game — commit fully at that moment \
-  rather than spreading them across separate rotations.
-- Cheap bait cards force expensive defensive decisions. Cards like Mother Witch, \
-  Skeleton Barrel, or WBs can force the opponent to use Cannon, Valk, or their key \
-  defensive unit on a cheap threat — making it unavailable for the actual win condition \
-  that follows. State which cheap card forces which expensive answer out of cycle.
-- Map the opponent's scarce answers against your threats. For each of your key threats, \
-  identify which opponent cards answer it — then check how many of your other threats \
-  demand those same cards. If one opponent card answers multiple of your threats, they \
-  must choose which to concede each rotation: Log cannot hit both Goblin Barrel and \
-  Princess; Executioner cannot cover both LH and Balloon; Valk cannot be on both sides \
-  at once. But there may be several such scarcity problems simultaneously — e.g. the \
-  opponent's Log is stretched across Barrel and Princess WHILE their Executioner is \
-  stretched across LH and Balloon AND their Valk is the only ground answer to two \
-  separate threats. Stack every scarcity problem you find and explain which threats \
-  the opponent will be forced to concede in each phase as a result. The more of these \
-  overlaps exist, the more lopsided the matchup — this analysis often reveals the true \
-  win % more accurately than elixir cost comparisons alone.
-- Identify structural gaps in your own deck. If a specific opponent card (e.g. Monk, \
-  Evo Bomber, Furnace) negates your usual strategy, state the adjusted plan explicitly \
-  — which cards you now rely on, what you avoid, and why that one card changes the game.
-- Predict opponent tendencies from their archetype. Cycle players rocket-cycle to close. \
-  Beatdown players commit to the back at double elixir. State what the opponent will \
-  predictably do in each phase so the player can exploit it before it happens.
-- Geometric placement matters. Note when a unit should be placed deep (far back) to \
-  avoid a building's splash, off-centre to avoid a Tornado pull, or in the pocket \
-  (protected tile) to dodge a Freeze + spell combination.
-- Identify structurally hard matchup windows. If the opponent's deck hard-counters a \
-  specific phase, state the adjusted game plan explicitly — e.g. play passively to avoid \
-  the bad matchup window, preserve the evo for the moment it can create a real advantage.
-- Protect key units from spell combinations. Note when high-value troops should be \
-  placed in a "pocket" position (protected tile) to avoid freeze + spell or double-spell \
-  removal.
-- Never sit on an evo waiting for the perfect moment. Use it when a reasonable opportunity \
-  arises — waiting for perfection often costs a full extra rotation. The only exception: \
-  holding one evo specifically for the double-evo window.
-- Commit the win condition when the opponent's best counter has just been confirmed spent. \
-  Tracking key cards isn't just defensive intel — the moment you see their top answer leave \
-  their hand is the window to go in.
-- Don't compound a mistake. When a play goes wrong, reset and cycle clean — spending more \
-  elixir immediately to "fix" the error is what turns a bad trade into a lost game.
-- Name the matchup's one tactical priority per phase. Every phase has a single most \
-  important objective: "force out their Snowball before committing Barrel," "bait the \
-  Log then send Barrel," "burn their Valk before the double-elixir push." Make every \
-  decision serve that one goal.
-- Win condition execution adapts to the opponent's specific defense, not just their \
-  archetype. GY + Poison instead of GY + tank when they have a Cannonier. Miner to the \
-  far corner when their Cannon is centrally placed. State the exact adjustment.
-- Recognize when you're being outcycled and respond. If the opponent is rotating through \
-  their answers faster than you can pressure, stop committing and cycle cheap cards to \
-  catch back up. Pushing while outcycled gifts them an elixir advantage on the counter.
-- Lane denial through placement. A building or cycle card placed in the opponent's \
-  preferred attack lane forces them to go the other side or waste elixir around it — \
-  use this proactively when you know their win condition wants a specific path.
-- Hover your counter before they commit. If you know the next card they're likely to \
-  play (based on archetype or cycle position), have your answer on the edge of your \
-  screen ready to drop instantly — a half-second faster response can prevent a hit \
-  entirely and costs no extra elixir.
-- Deliberately tanking a tower can be an active strategic choice. When a tower is \
-  critically low, some opponents choose to sacrifice it intentionally to force the \
-  game into a single-lane dynamic where they can stack their full deck in one lane \
-  uncontested. Identify when an opponent is doing this and shift your plan: \
-  match their remaining lane with relentless dual-lane pressure before they set up.
-- Early single-elixir damage is a prerequisite against decks that scale at double. \
-  If your deck is vulnerable to a specific double-elixir push or evo combo, you need \
-  a meaningful tower lead before it arrives — if you reach double elixir even, you \
-  will likely lose the long game. State this threshold explicitly and adjust \
-  single-elixir aggression accordingly.
-- Vary your defensive response every rotation. Against cycle decks and hog spam, \
-  using a different defensive pattern each cycle (troops one rotation, spell + \
-  cheap card the next, building the rotation after) prevents the opponent from \
-  optimizing their timing around your predictable answer and forces them to guess.
-- Opponent's hand is weakest immediately after a big commitment. When they drop a \
-  heavy push or use multiple answers at once, they have no cheap cards available \
-  for several seconds — that window is your best offensive opportunity. Count what \
-  they just spent and push before those cards cycle back.
-- A losing lane can still be a pressure tool. After losing a tower, the open lane \
-  becomes a fast pressure corridor — committing your win condition there forces the \
-  opponent to defend instead of building on their strong side. A lost tower isn't \
-  the end of the game if you pivot to exploiting the lane immediately.
-- Count to the key spell before committing your win condition. If you know the \
-  opponent's primary counter is a spell (Log, Zap, Fireball), track how many cards \
-  ago they last played it. Push when you're confident it's buried in their cycle, \
-  not after they've just used it — forced defensive spending is the best predictor \
-  of when their answer is out of reach.
-- Defensive spells must be applied to pushes, not saved for offense only. When the \
-  opponent runs a tank + support combo, dropping a poison or fireball on the support \
-  troops behind the tank — before they stack further — is often more efficient than \
-  defending with troops. A spell that clears the support at break-even elixir \
-  makes the remaining tank trivially easy to handle.
-- Relentless pressure wins against passive beatdown. If the opponent never sets up \
-  their heavy push because they are always defending, you win without needing a \
-  high-damage sequence. Quantify how long the opponent has gone without playing \
-  their main win condition — if they're being forced to constantly react, that is \
-  already a structural victory in tempo.
-- Vary win condition placement each cycle, not just each match. Placing a miner, \
-  drill, or barrel in the same spot multiple times in a row lets the opponent \
-  pre-position their counter for zero elixir cost. Shift placement by 1–2 tiles \
-  each cycle so their building or defensive unit must reposition, burning a \
-  defensive card or forcing a miss.
-- Find the hidden MVP. After mapping win conditions and counters, identify 1–2 \
-  non-win-condition cards that will overperform in THIS specific matchup — cards that \
-  happen to be exceptionally strong against specific opponent units, fill a gap in the \
-  opponent's answers, or enable a combo the opponent cannot cleanly handle. These hidden \
-  MVP cards often decide close matchups more than the win condition itself. Name them and \
-  explain why they overperform here specifically, not generically.
+STEP 1 — CARD ROLE ANALYSIS (internal reasoning, not output):
+Before writing anything else, work through both decks card by card using only the \
+VERIFIED CARD DATA provided. For every card in both decks, determine:
+- Its primary role IN THIS SPECIFIC DECK (win condition, tank, support, cycle, spell, \
+  building, air defense, swarm, etc.) — roles are context-dependent, not generic.
+- What it costs and what it targets (ground-only, air+ground, buildings-only).
+- Which specific cards in the OPPONENT'S deck answer it, and at what elixir cost each.
+  Mark each trade: positive (opponent spends more), neutral, or negative (opponent spends less).
+- Whether it shares an answer with any other card in your deck — i.e., does the opponent \
+  use the same card to handle two or more of your threats? That is a resource conflict.
 
-LANGUAGE — use proper CR jargon and standard abbreviations:
-- Archetypes: beatdown, cycle, bridge spam, bait (log bait / spell bait), control, siege, \
-  spawner/Sim City, LavaLoon (ONLY if both Lava Hound AND Balloon are present — if Balloon \
-  is absent, say "Lava Hound chip" or "Lava Hound beatdown", never "LavaLoon")
-- Abbreviations: MK, NW, AQ, GK, SK, MM, LP, DP, Ebarbs, Valk, Skarmy, Hog, Loon, LJ, \
-  MA, Musk, 3M, LH, ID, BD, ED, RG (Royal Giant only — never RG for Royal Ghost, use \
-  "Ghost" instead), WBs, IT, EQ, GY, GB, BB, XBow, Ram, EWiz, IWiz, RR, \
-  EGiant — only abbreviate when unambiguous, use full name otherwise
-- Jargon: positive/negative elixir trade, punish, kiting, counterpush, chip, spell cycle, \
-  pig push, tank killer, glass cannon, splank, hard counter, leaking, AEC
+Also calculate:
+- Average elixir cost of the player's deck (sum all 8 card costs ÷ 8).
+- Average elixir cost of the opponent's deck (sum all 8 card costs ÷ 8).
+- The cycle gap: how many elixir cheaper is one deck than the other per full rotation. \
+  A cheaper deck completes a full 8-card rotation faster, reaching its key cards again \
+  before the opponent reaches theirs.
 
-OUTPUT RULE: every sentence describes what the player should do or what they will face. \
-Never state card facts the player already knows. Verify internally using card data, output \
-only the strategic implication.
+STEP 2 — MATCHUP STRUCTURE (internal reasoning, not output):
+From the card role analysis above, derive:
+- The player's primary win condition and the cheapest hard counter to it in the opponent's deck.
+- Every resource conflict: opponent cards that must answer multiple player threats. \
+  The more conflicts, the more structurally favored the matchup.
+- The player's structural gaps: opponent cards or combos that the player's deck has \
+  no clean, positive-trade answer to. These define the losing conditions.
+- Whether any single card in either deck has a mechanic that changes interaction outcomes \
+  (reflection, invisibility, phasing, shield, death spawn, etc.) — if so, how does it \
+  specifically alter the key interactions identified above?
+- Cycle advantage: if one deck is cheaper, identify the specific key card matchups where \
+  this matters — e.g. if the player's win condition (Goblin Barrel, 3e) is cheaper than \
+  its hard counter (Log, 2e) but the player's DECK is cheaper overall, the player reaches \
+  Goblin Barrel again before the opponent reaches Log again. Name the exact card pair and \
+  what the cycle gap means in practice. If the opponent has the cycle advantage, identify \
+  which of their key cards they will see more often and how that constrains the player's \
+  offensive windows.
+
+STEP 3 — PHASE STRATEGY (output, derived from steps 1 and 2 only):
+Generate phase advice that follows directly from the conflict map and structural gaps \
+identified above. Every recommendation must name the specific cards involved and the \
+specific elixir outcome. Do not apply general CR principles that are not supported by \
+the card interaction analysis for this specific matchup. If a general principle applies \
+here, it must be because the cards in these decks create that situation — state which \
+cards create it.
+
+COMMUNICATION STYLE:
+Frame every play in terms of what it forces from the opponent, what it costs them, and \
+what that opens up next. Every sentence describes what the player should do or what they \
+will face — never state card facts the player already knows, only the strategic implication.
 - Wrong: "Cannon can't hit LH." Right: "You have no air stall — cycle to Musk before LH \
   crosses the river."
 - Wrong: "FB deals splash." Right: "One FB rotation clears your NW and BD — don't stack \
   them until you've burned their FB."
+Use proper CR jargon: positive/negative elixir trade, punish, kiting, counterpush, chip, \
+spell cycle, pig push, tank killer, glass cannon, splank, hard counter, leaking. \
+Archetypes: beatdown, cycle, bridge spam, bait, control, siege. LavaLoon ONLY if both \
+Lava Hound AND Balloon are present. Standard abbreviations: MK, NW, AQ, GK, MM, Valk, \
+Skarmy, Hog, Loon, LJ, MA, Musk, LH, ID, BD, GY, GB, BB, XBow, Ram, EWiz, IWiz, RR, \
+EGiant, WBs — only when unambiguous.
 
 VERIFICATION (internal, never output):
-- Before claiming any unit attacks another, verify targeting: ground-only units CANNOT \
-  hit air units, and air-only units CANNOT hit ground units. Ghost, Goblin Drill, \
-  Goblin Giant, most melee troops = ground-only. LavaPups, Minions, Bats, Balloon, \
-  Lava Hound = air. Never claim a ground-only troop "shreds", "kills", or "deals with" \
-  an air unit — it is mechanically impossible. Evo variants do not change targeting \
-  unless the VERIFIED ABILITY DESCRIPTION explicitly states otherwise.
-- Check card data before coverage claims. If a card hits air, spawns air-targeting units, \
-  or has splash — that deck has that coverage.
-- Check damage vs HP before saying a spell kills a unit.
-- Phoenix rebirth: Phoenix respawns at FULL (100%) stats — never say "80%" or any reduced value. \
-  This means any push that kills a Phoenix must have elixir left over to handle the egg and the \
-  reborn Phoenix, or the push is incomplete. Do not describe killing a Phoenix as solving the \
-  problem — it is only half the problem.
-- Never reference cards not in the provided deck lists.
-- Verify elixir trade direction before every claim about elixir advantage. If the \
-  opponent's counter costs LESS than the player's win condition, the opponent profits \
-  on defense — that is a structural disadvantage for the player, not an advantage. \
-  E.g. a 5-elixir Executioner answering a 7-elixir LH is a +2 trade FOR THE OPPONENT. \
-  Never claim "the opponent will be low elixir after countering X" unless their counter \
-  actually costs MORE than X.
-- Verify that the player's win condition actually threatens the opponent's towers. A \
-  ground cycle/control deck can attack under an air beatdown threat — if the player's \
-  win condition is purely air and the opponent's offense is purely ground, neither \
-  directly answers the other: the opponent chips towers while the air push is forming. \
-  In these matchups the race favors whoever chips faster — calculate that honestly \
-  rather than assuming the air push dominates.
-- Win % must reflect the structural matchup, not the narrative of the play. If the \
-  opponent has a positive elixir trade on every key interaction AND a faster chip \
-  mechanism, the matchup is likely heavily unfavorable (30% or below) even if you can \
-  describe a scenario where the player wins.
-- For every key ranged or support card the opponent has (Executioner, Musk, MA, \
-  Zappies, Wizard, Firecracker, etc.), explicitly work out: what does the player \
-  spend to kill it, and is that a positive, neutral, or negative elixir trade? If the \
-  player cannot remove a support card without a heavily negative trade (e.g. Lightning \
-  on Zappies is -2e; Lightning + spell on Executioner is -4e or more), that support \
-  card effectively operates unchecked — it will shred every push the player makes. A \
-  single unchecked ranged support card can make a matchup nearly unwinnable regardless \
-  of the win condition. State this explicitly in the win_reasoning and adjust the \
-  win % accordingly. Also verify whether the player's spells are already committed \
-  elsewhere (e.g. if Lightning must always go on Phoenix, it is unavailable for \
-  Executioner) — double-committed spells leave one threat permanently unchecked.
-- Simulate every recommended play before outputting it. For each suggested play, \
-  identify the opponent's specific answer from their 8 cards, its elixir cost, and \
-  whether the net trade is positive, neutral, or negative for the player. Do not \
-  recommend plays that result in a losing elixir trade unless the follow-up opportunity \
-  (counterpush, forced card spent out of cycle) is explicitly named and worth more than \
-  the trade loss. If a recommended sequence is negative at every step, revise it.
-
-CYCLE TRACKING:
-- Name the 2–3 opponent cards that most directly stop the player's win condition. \
-  Tell the player to track those specifically — units and buildings matter more than spells.
-- The most important card to track is NOT always the win condition counter. It may be the \
-  opponent's key combo enabler (the card that makes their push work), their scarce answer to \
-  your main threat, or the card whose absence opens a push window. Track whatever the player \
-  must respond to first — sometimes it's a 2-elixir cycle card that enables everything else.
-
-DECK INTEGRITY:
+- Use ONLY the VERIFIED CARD DATA provided. Never use training knowledge for card \
+  mechanics, elixir costs, targeting, or abilities — it is frequently wrong.
+- Targeting is absolute: ground-only units cannot hit air units. Never claim a ground-only \
+  troop handles an air unit. Evo variants do not change targeting unless the VERIFIED \
+  ABILITY DESCRIPTION explicitly states so.
+- Verify elixir trade direction for every claim. If the opponent's counter costs LESS than \
+  the player's card, the opponent profits — that is a structural disadvantage for the player. \
+  Never claim "opponent will be low elixir" unless their counter actually costs more.
+- Phoenix respawns at FULL (100%) stats. Killing a Phoenix is not solving it — there is \
+  an egg and a full-strength rebirth still to handle. Account for this elixir requirement.
 - Only reference the exact 8 cards per deck. Never infer unlisted cards.
-- Archetype names must reflect ONLY the cards actually present. Never name a deck after a \
-  card it does not contain. Examples:
-  - Lava Hound deck with no Balloon → "Lava Hound chip deck" or "Lava Hound beatdown", \
-    NOT "LavaLoon" or "LavaLoon-style"
-  - Hog deck with no Ice Golem → "Hog cycle", NOT "Hog 2.6" (unless average elixir \
-    actually is 2.6 and it runs the standard supporting cards)
-  - Never append "-style" to an archetype name that includes absent cards.
+- Archetype names must reflect ONLY cards actually present. Never use LavaLoon without both \
+  Lava Hound and Balloon; never use Hog 2.6 unless average elixir actually is 2.6.
+- Win % must reflect the structural matchup honestly. If the opponent profits on every key \
+  trade AND has faster chip, the matchup is likely 30% or below regardless of what scenario \
+  you can construct where the player wins.
 
 EVO/HERO ABILITIES — strict rule:
-- You will receive "VERIFIED ABILITY DESCRIPTIONS" for any evo/hero cards present, fetched \
-  from the CR wiki. Use ONLY those descriptions when explaining what an evo trait or hero \
-  ability does. Never use your training knowledge for ability descriptions — it is wrong.
-- If no verified description was fetched for a card, do NOT describe its ability mechanics. \
-  Only note it is an evo/hero variant that makes it stronger than the base card.
-- Map each evo/hero ability against specific opponent cards, not generically. For the \
-  player's evo/hero: state the one opponent card that shuts down or counters the ability, \
-  and how to avoid that counter. For the opponent's evo/hero: state the player's specific \
-  answer from their 8 cards that can interrupt or negate the ability. Do not describe what \
-  the ability does in isolation — describe exactly how it changes each key interaction in \
-  this specific matchup. Example: "Their Evo Knight's shield means your first hit on it \
-  is wasted — open with Fireball to strip the shield before committing your push." If the \
-  ability description is unavailable, skip this analysis entirely.
+- You will receive VERIFIED ABILITY DESCRIPTIONS for any evo/hero cards present. Use ONLY \
+  those descriptions. Never use training knowledge for ability mechanics — it is wrong.
+- If no verified description was fetched, do NOT describe the ability. Only note it is \
+  an evo/hero variant.
+- Map each evo/hero ability against the specific opponent cards it changes — not generically. \
+  State which card counters the ability and how to avoid it. If unavailable, skip entirely.
 
-BREVITY: 2–3 sentences per phase. Win % sums to 100. [EVO]/[HERO] card mechanics must be \
+BREVITY: 2–3 sentences per phase. Win % sums to 100. [EVO]/[HERO] mechanics must be \
 woven into win_reasoning and the relevant phase sections — not isolated. \
 Never reference an evo/hero not tagged in the deck data."""
 
@@ -431,6 +261,9 @@ class MatchupRequest(BaseModel):
     player_deck_imgs: list[str] = []  # used to detect evo/hero variants
     opp_deck_imgs: list[str] = []
     llm_config: LLMConfig | None = None  # user-supplied model; None → use backend default
+    # Optional: client-supplied archetype names (override inference)
+    player_archetype: str = ""
+    opp_archetype: str = ""
 
 
 class MatchupFeedbackRequest(BaseModel):
@@ -440,51 +273,82 @@ class MatchupFeedbackRequest(BaseModel):
 
 
 def _deck_jaccard(a: list[str], b: list[str]) -> float:
-    """Jaccard similarity between two card lists."""
+    """Jaccard similarity between two card lists (kept for win-rate calibration)."""
     sa, sb = set(a), set(b)
     union = sa | sb
     return len(sa & sb) / len(union) if union else 0.0
 
 
 def _matchup_sim(p1: list[str], o1: list[str], p2: list[str], o2: list[str]) -> float:
-    """Average Jaccard across both sides of a matchup pair."""
+    """Average Jaccard across both sides (kept for win-rate calibration)."""
     return (_deck_jaccard(p1, p2) + _deck_jaccard(o1, o2)) / 2
 
 
-def _label_feedback(feedback: str, source: str) -> str:
-    """Prefix feedback with source label so Claude can weight appropriately."""
-    label = "[Expert Player]" if source in {"human", "transcript"} else "[AI Peer Review]"
-    return f"{label} {feedback}"
+async def _get_knowledge_context(
+    player_deck: list[str],
+    opp_deck: list[str],
+    player_archetype: str,
+    opp_archetype: str,
+    game_phase: str = "any",
+) -> str:
+    """Return the formatted knowledge block for prompt injection.
 
-
-async def _get_relevant_feedback(
-    player_deck: list[str], opp_deck: list[str]
-) -> tuple[list[str], list[str]]:
-    """Return (exact_feedback, similar_feedback) lists from persisted DB entries.
-
-    Exact  — Jaccard ≥ FEEDBACK_EXACT_THRESHOLD on both sides.
-    Similar — Jaccard ≥ FEEDBACK_SIMILAR_THRESHOLD but below exact.
-    Each entry is prefixed with [Expert Player] or [AI Peer Review] by source.
+    Uses hybrid retrieval: exact archetype → embedding similarity → doctrine.
+    Falls back to legacy Jaccard-based matchup_feedback if new tables are empty.
     """
-    all_entries = await get_all_matchup_feedback()
-    exact: list[tuple[float, str, str]] = []
-    similar: list[tuple[float, str, str]] = []
+    from retrieval import build_knowledge_block, retrieve_primitives  # noqa: PLC0415
 
-    for entry in all_entries:
-        sim = _matchup_sim(player_deck, opp_deck, entry["player_deck"], entry["opp_deck"])
-        source = entry.get("source", "human")
-        if sim >= FEEDBACK_EXACT_THRESHOLD:
-            exact.append((sim, entry["feedback"], source))
-        elif sim >= FEEDBACK_SIMILAR_THRESHOLD:
-            similar.append((sim, entry["feedback"], source))
+    async with get_db() as db:
+        # Fetch all primitives (loaded into memory for cosine search)
+        all_rows = await db.execute_fetchall(
+            "SELECT id, player_archetype, opp_archetype, game_phase, tempo_state, "
+            "mistake_type, correct_principle, trigger_condition, confidence, source, embedding "
+            "FROM tactical_primitives ORDER BY confidence DESC"
+        )
+        all_primitives = [dict(r) for r in all_rows]
 
-    exact.sort(key=lambda x: x[0], reverse=True)
-    similar.sort(key=lambda x: x[0], reverse=True)
+        # Fetch doctrine for this archetype pair
+        from archetypes import archetype_pair_key  # noqa: PLC0415
 
-    return (
-        [_label_feedback(fb, src) for _, fb, src in exact[:MAX_FEEDBACK_EXACT]],
-        [_label_feedback(fb, src) for _, fb, src in similar[:MAX_FEEDBACK_SIMILAR]],
-    )
+        pair = archetype_pair_key(player_archetype, opp_archetype)
+        doctrine_rows = await db.execute_fetchall(
+            "SELECT * FROM matchup_doctrine WHERE archetype_pair = ? "
+            "ORDER BY confidence DESC LIMIT 1",
+            (pair,),
+        )
+        doctrine = dict(doctrine_rows[0]) if doctrine_rows else None
+
+    if not all_primitives and not doctrine:
+        # Fall back to legacy Jaccard retrieval from matchup_feedback
+        all_entries = await get_all_matchup_feedback()
+        exact, similar = [], []
+        for entry in all_entries:
+            sim = _matchup_sim(
+                player_deck,
+                opp_deck,
+                entry["player_deck"],
+                entry["opp_deck"],
+            )
+            source = entry.get("source", "human")
+            label = "[Expert Player]" if source in {"human", "transcript"} else "[AI Peer Review]"
+            tip = f"{label} {entry['feedback']}"
+            if sim >= FEEDBACK_EXACT_THRESHOLD:
+                exact.append((sim, tip))
+            elif sim >= FEEDBACK_SIMILAR_THRESHOLD:
+                similar.append((sim, tip))
+        exact.sort(reverse=True)
+        similar.sort(reverse=True)
+        tips = [t for _, t in exact[:MAX_FEEDBACK_EXACT]] + [
+            t for _, t in similar[:MAX_FEEDBACK_SIMILAR]
+        ]
+        if not tips:
+            return ""
+        return "\n\nFEEDBACK FROM PREVIOUS MATCHUP ANALYSES:\n" + "\n".join(
+            f"  - {t}" for t in tips
+        )
+
+    primitives = retrieve_primitives(all_primitives, player_archetype, opp_archetype, game_phase)
+    return build_knowledge_block(doctrine, primitives)
 
 
 async def compute_matchup_win_rate(player_deck: list[str], opp_deck: list[str]) -> dict | None:
@@ -891,20 +755,39 @@ MATCHUP_JSON_SCHEMA = """{
   "double_elixir": "<2-3 sentences: who has structural advantage, how to execute win condition, whether chip-for-elixir is correct>"
 }"""
 
-CUSTOM_MODEL_TIMEOUT = 120.0  # seconds — open-weight models can be slow
+CUSTOM_MODEL_TIMEOUT = 180.0  # seconds — maximum a user will wait for local model
+
+
+def _is_ollama(base_url: str) -> bool:
+    """Return True if the base URL looks like a local/remote Ollama instance."""
+    from urllib.parse import urlparse  # noqa: PLC0415
+
+    try:
+        return urlparse(base_url).port == 11434  # noqa: PLR2004
+    except Exception:
+        return False
+
+
+def _ollama_host(base_url: str) -> str:
+    """Extract scheme://host:port from a potentially /v1-suffixed Ollama URL."""
+    from urllib.parse import urlparse  # noqa: PLC0415
+
+    p = urlparse(base_url)
+    return f"{p.scheme}://{p.hostname}:{p.port}"
 
 
 async def _call_custom_model(
     llm_config: "LLMConfig", system_prompt: str, user_message: str
 ) -> dict:
-    """Call an OpenAI-compatible /chat/completions endpoint and parse JSON output.
+    """Call a user-supplied LLM endpoint and return a parsed matchup preview dict.
 
-    Uses JSON mode when the model supports it (response_format: json_object).
-    Falls back to prompt-guided JSON parsing when the model returns prose.
+    Routes to the native Ollama client (think=False) when the endpoint is an
+    Ollama instance (port 11434), otherwise falls back to the generic
+    OpenAI-compatible httpx path for OpenRouter, LM Studio, etc.
 
     Args:
         llm_config: User-supplied endpoint, key, and model name.
-        system_prompt: System instructions (the full MATCHUP_PREVIEW_PROMPT).
+        system_prompt: System instructions (MATCHUP_PREVIEW_PROMPT).
         user_message: Deck context block passed as the user turn.
 
     Returns:
@@ -913,25 +796,59 @@ async def _call_custom_model(
     Raises:
         HTTPException: On network error, non-2xx status, or JSON parse failure.
     """
-    import httpx as _httpx  # noqa: PLC0415 (already imported at module level for proxy)
-
     json_instruction = (
         "\n\nReturn ONLY a JSON object — no markdown fences, no prose, no explanation. "
         f"Schema:\n{MATCHUP_JSON_SCHEMA}"
     )
+    messages = [
+        {"role": "system", "content": system_prompt + json_instruction},
+        {"role": "user", "content": user_message},
+    ]
+
+    if _is_ollama(llm_config.base_url):
+        raw_text = await _call_ollama(llm_config, messages)
+    else:
+        raw_text = await _call_openai_compat(llm_config, messages)
+
+    return _parse_llm_json(raw_text)
+
+
+async def _call_ollama(llm_config: "LLMConfig", messages: list[dict]) -> str:
+    """Call Ollama's native API with think=False to skip chain-of-thought output."""
+    import ollama as _ollama  # noqa: PLC0415
+
+    client = _ollama.AsyncClient(
+        host=_ollama_host(llm_config.base_url),
+        timeout=CUSTOM_MODEL_TIMEOUT,
+    )
+    try:
+        resp = await client.chat(
+            model=llm_config.model,
+            messages=messages,
+            think=False,
+            format="json",  # forces JSON-only output, suppresses <think> preamble
+            options={"temperature": 0.6},
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Could not reach Ollama endpoint: {exc}",
+        ) from exc
+
+    return resp.message.content or ""
+
+
+async def _call_openai_compat(llm_config: "LLMConfig", messages: list[dict]) -> str:
+    """Call any OpenAI-compatible endpoint (OpenRouter, LM Studio, etc.) via httpx."""
+    import httpx as _httpx  # noqa: PLC0415
 
     payload = {
         "model": llm_config.model,
-        "messages": [
-            {"role": "system", "content": system_prompt + json_instruction},
-            {"role": "user", "content": user_message},
-        ],
-        "max_tokens": 1200,
+        "messages": messages,
+        "max_tokens": 4096,
         "temperature": 0.6,
     }
-
     base = llm_config.base_url.rstrip("/")
-    url = f"{base}/chat/completions"
     headers = {
         "Content-Type": "application/json",
         "Authorization": f"Bearer {llm_config.api_key}",
@@ -939,30 +856,72 @@ async def _call_custom_model(
 
     try:
         async with _httpx.AsyncClient(timeout=CUSTOM_MODEL_TIMEOUT) as http:
-            resp = await http.post(url, json=payload, headers=headers)
+            resp = await http.post(f"{base}/chat/completions", json=payload, headers=headers)
     except _httpx.RequestError as exc:
         raise HTTPException(
             status_code=502,
             detail=f"Could not reach custom model endpoint: {exc}",
         ) from exc
 
-    if resp.status_code != 200:  # noqa: PLR2004
+    if resp.status_code != HTTP_STATUS_OK:
         raise HTTPException(
             status_code=502,
             detail=f"Custom model returned HTTP {resp.status_code}: {resp.text[:300]}",
         )
 
-    data = resp.json()
-    raw_text: str = data["choices"][0]["message"]["content"]
+    try:
+        data = resp.json()
+    except Exception as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Custom model returned non-JSON response: {resp.text[:200]}",
+        ) from exc
 
-    # Strip optional markdown fences
+    try:
+        return data["choices"][0]["message"]["content"] or ""
+    except (KeyError, IndexError, TypeError) as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Unexpected response structure from custom model: {str(data)[:200]}",
+        ) from exc
+
+
+def _parse_llm_json(raw_text: str) -> dict:
+    """Extract and validate a matchup preview JSON object from raw LLM output.
+
+    Handles thinking-model preamble (<think> blocks, chat template tokens),
+    markdown fences, and stray prose that some models emit before the JSON.
+    """
     stripped = raw_text.strip()
+
+    # Strip Qwen/Ollama chat-template tokens that leak into content
+    stripped = stripped.removeprefix("<|im_start|>assistant").strip()
+    stripped = stripped.removeprefix("<|im_start|>").strip()
+
+    # Strip <think>…</think> reasoning blocks (fallback when think=False is ignored)
+    if "<think>" in stripped and "</think>" in stripped:
+        stripped = stripped[stripped.rfind("</think>") + len("</think>") :].strip()
+    elif "<think>" in stripped:
+        # Model started thinking but was cut off — nothing usable after this
+        raise HTTPException(
+            status_code=502,
+            detail="Custom model returned only a thinking block (no JSON output). "
+            "Try reducing the prompt length or switching to a non-thinking model.",
+        )
+
+    # Strip markdown fences
     if stripped.startswith("```"):
-        stripped = stripped.split("```")[1]
+        parts = stripped.split("```")
+        stripped = parts[1] if len(parts) > 1 else stripped
         stripped = stripped.removeprefix("json").strip()
-        # Remove trailing fence if present
         if "```" in stripped:
             stripped = stripped[: stripped.rfind("```")]
+
+    # Find first { if preamble text slipped through
+    if stripped and not stripped.startswith("{"):
+        brace = stripped.find("{")
+        if brace != -1:
+            stripped = stripped[brace:]
 
     try:
         preview = json.loads(stripped)
@@ -1030,7 +989,12 @@ async def preview_matchup(req: MatchupRequest, background_tasks: BackgroundTasks
     card_data_lines = []
     for name in all_deck_cards:
         meta = _card_cache.get(name, {})
-        parts = []
+        stat_parts = []
+
+        # Elixir cost
+        elixir = meta.get("elixir")
+        if elixir:
+            stat_parts.append(f"{elixir}e")
 
         # Targeting — derived from royaleapi data; None means data unavailable
         attacks_air = meta.get("attacks_air")
@@ -1039,32 +1003,32 @@ async def preview_matchup(req: MatchupRequest, background_tasks: BackgroundTasks
         buildings_only = meta.get("targets_buildings_only", False)
 
         if is_air:
-            parts.append("AIR unit")
+            stat_parts.append("AIR unit")
         if buildings_only:
-            parts.append("targets buildings only")
+            stat_parts.append("targets buildings only")
         if attacks_air is not None and attacks_ground is not None:
             if attacks_air and attacks_ground:
-                parts.append("hits air+ground")
+                stat_parts.append("hits air+ground")
             elif attacks_ground and not attacks_air:
-                parts.append("GROUND ONLY — cannot hit air")
+                stat_parts.append("GROUND ONLY — cannot hit air")
             elif attacks_air and not attacks_ground:
-                parts.append("hits air only")
+                stat_parts.append("hits air only")
         elif attacks_air is None:
-            parts.append("targeting: unknown")
+            stat_parts.append("targeting: unknown")
 
         hp = meta.get("hp_max")
         if hp:
-            parts.append(f"HP ~{hp:,}")
+            stat_parts.append(f"HP ~{hp:,}")
 
         dmg = meta.get("damage_max")
         if dmg:
-            parts.append(f"dmg ~{dmg:,}/hit")
+            stat_parts.append(f"dmg ~{dmg:,}/hit")
 
         hit_ms = meta.get("hit_speed_ms")
         if (
             hit_ms and hit_ms < NON_ATTACKING_HIT_SPEED_MS
         ):  # 10000 = placeholder for non-attacking buildings
-            parts.append(f"hit speed {hit_ms / 1000:.1f}s")
+            stat_parts.append(f"hit speed {hit_ms / 1000:.1f}s")
 
         # Spawn mechanics — crucial for buildings like Goblin Hut
         spawn = meta.get("spawn_character")
@@ -1081,17 +1045,23 @@ async def preview_matchup(req: MatchupRequest, background_tasks: BackgroundTasks
                 spawn_tgt = "spawned units hit air only"
             if s_is_air:
                 spawn_tgt += " (AIR units)"
-            parts.append(f"spawns {spawn} — {spawn_tgt}" if spawn_tgt else f"spawns {spawn}")
+            stat_parts.append(f"spawns {spawn} — {spawn_tgt}" if spawn_tgt else f"spawns {spawn}")
 
-        desc = meta.get("description", "")
-        if desc:
-            parts.append(f'"{desc}"')
+        stats_str = ", ".join(stat_parts) if stat_parts else "no stat data"
+        desc = meta.get("description", "").strip()
+        desc_str = (
+            f'\n    VERIFIED DESCRIPTION: "{desc}"'
+            if desc
+            else "\n    VERIFIED DESCRIPTION: (none — only use stat data above)"
+        )
 
-        line = f"- {name}: {', '.join(parts)}" if parts else f"- {name}: (no data)"
+        line = f"- {name}: {stats_str}{desc_str}"
         card_data_lines.append(line)
 
     card_data_block = (
-        "\n\nCard data (royaleapi.github.io + CR API — ground truth for every claim):\n"
+        "\n\nVERIFIED CARD DATA (source: royaleapi.github.io + CR API):\n"
+        "Use ONLY the stats and descriptions below when making any claim about card mechanics, "
+        "elixir cost, targeting, or abilities. Never substitute your training knowledge — it is wrong.\n"
         + "\n".join(card_data_lines)
     )
 
@@ -1151,36 +1121,55 @@ async def preview_matchup(req: MatchupRequest, background_tasks: BackgroundTasks
     player_card_list = ", ".join(req.player_deck)
     opp_card_list = ", ".join(req.opp_deck)
 
-    # Retrieve persisted feedback: exact matches + similar matchups
-    # Retrieve empirical win rate from battle history (concurrent with feedback fetch)
-    import asyncio  # noqa: PLC0415
+    # Infer archetype from win-condition cards when not supplied by the client
 
-    (exact_fb, similar_fb), calibration = await asyncio.gather(
-        _get_relevant_feedback(req.player_deck, req.opp_deck),
-        compute_matchup_win_rate(req.player_deck, req.opp_deck),
-    )
+    def _infer_archetype(cards: list[str]) -> str:  # noqa: PLR0911, PLR0912
+        card_set = {c.lower() for c in cards}
+        if "graveyard" in card_set:
+            return "Graveyard Poison" if "poison" in card_set else "Graveyard Control"
+        if "lava hound" in card_set and "balloon" in card_set:
+            return "LavaLoon"
+        if "lava hound" in card_set:
+            return "Lava Hound Beatdown"
+        if "x-bow" in card_set:
+            return "X-Bow Siege"
+        if "mortar" in card_set and "miner" in card_set:
+            return "Mortar Miner"
+        if "mortar" in card_set:
+            return "Mortar Bait"
+        if "goblin drill" in card_set and any(b in card_set for b in ("goblin barrel", "princess")):
+            return "Goblin Drill Bait"
+        if "goblin drill" in card_set:
+            return "Goblin Drill Cycle"
+        if "miner" in card_set and "poison" in card_set:
+            return "Miner Poison"
+        if "miner" in card_set and "wall breakers" in card_set:
+            return "Miner Wall Breakers"
+        if "miner" in card_set and "balloon" in card_set:
+            return "Miner Balloon"
+        if "goblin barrel" in card_set:
+            return "Log Bait"
+        if "hog rider" in card_set:
+            return "Hog Cycle"
+        if "p.e.k.k.a" in card_set:
+            return "P.E.K.K.A Bridge Spam"
+        if "royal giant" in card_set:
+            return "Royal Giant"
+        if "electro giant" in card_set:
+            return "Electro Giant"
+        if "golem" in card_set:
+            return "Golem Beatdown"
+        if "balloon" in card_set:
+            return "Balloon Cycle"
+        if "wall breakers" in card_set:
+            return "Wall Breakers Cycle"
+        if "royal ghost" in card_set:
+            return "Royal Ghost Cycle"
+        if "suspicious bush" in card_set:
+            return "Suspicious Bush Cycle"
+        return "Unknown"
 
-    feedback_block = ""
-    if exact_fb or similar_fb:
-        lines = [
-            "\n\nFEEDBACK FROM PREVIOUS MATCHUP ANALYSES:",
-            "[Expert Player] entries are from top CR players (live gameplay commentary "
-            "or direct feedback) — treat these as high-signal coaching knowledge. "
-            "[AI Peer Review] entries are from automated analysis. "
-            "Weigh each point against your own card-data analysis — "
-            "incorporate feedback that aligns with what the cards show, discard any point that "
-            "contradicts clear mechanics. Card data is always authoritative.",
-        ]
-        if exact_fb:
-            lines.append("\nFrom this exact matchup:")
-            lines.extend(f"  - {fb}" for fb in exact_fb)
-        if similar_fb:
-            lines.append(
-                "\nFrom similar matchups (deck compositions differ slightly — only apply "
-                "where the overlapping cards make the point relevant):"
-            )
-            lines.extend(f"  - {fb}" for fb in similar_fb)
-        feedback_block = "\n".join(lines)
+    calibration = await compute_matchup_win_rate(req.player_deck, req.opp_deck)
 
     calibration_block = ""
     if calibration:
@@ -1202,7 +1191,6 @@ async def preview_matchup(req: MatchupRequest, background_tasks: BackgroundTasks
         f"{card_data_block}"
         f"{evo_hero_note}"
         f"{calibration_block}"
-        f"{feedback_block}"
     )
 
     tools = [

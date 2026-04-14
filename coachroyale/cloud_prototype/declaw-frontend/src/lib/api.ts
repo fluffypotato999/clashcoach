@@ -262,10 +262,21 @@ export async function fetchWeeklyPlan(tag: string, forceRegenerate = false): Pro
   return res.json();
 }
 
+const COACH_QUESTION_TIMEOUT_MS = 5 * 60 * 1000; // 5 minutes
+
 export async function askCoachQuestion(tag: string, question: string): Promise<{ answer: string }> {
-  const res = await fetch(`${API_BASE}/coach/question/${encodeTag(tag)}?question=${encodeURIComponent(question)}`, { method: 'POST' });
-  if (!res.ok) throw new Error(`Coach question failed (${res.status})`);
-  return res.json();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), COACH_QUESTION_TIMEOUT_MS);
+  try {
+    const res = await fetch(
+      `${API_BASE}/coach/question/${encodeTag(tag)}?question=${encodeURIComponent(question)}`,
+      { method: 'POST', signal: controller.signal },
+    );
+    if (!res.ok) throw new Error(`Coach question failed (${res.status})`);
+    return res.json();
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 // --- Custom model (OpenAI-compatible) API ---

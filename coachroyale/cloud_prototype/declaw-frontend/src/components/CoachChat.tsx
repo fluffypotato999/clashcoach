@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
-import { Skeleton } from '@/components/ui/skeleton';
 import { Brain, Send, Crown } from 'lucide-react';
 import { useSubscription } from '@/hooks/useSubscription';
 import { UpgradeCard } from '@/components/UpgradeButton';
@@ -117,8 +116,20 @@ export function CoachChat({ playerTag }: CoachChatProps) {
                   <Brain className="h-3 w-3 text-primary" />
                   <span className="text-[10px] font-semibold text-primary">Coach</span>
                 </div>
-                <Skeleton className="h-4 w-3/4 bg-secondary" />
-                <Skeleton className="h-4 w-1/2 bg-secondary mt-1" />
+                <div className="flex items-center gap-1 mt-1">
+                  <span
+                    className="h-2 w-2 rounded-full bg-primary animate-bounce"
+                    style={{ animationDelay: '0ms' }}
+                  />
+                  <span
+                    className="h-2 w-2 rounded-full bg-primary animate-bounce"
+                    style={{ animationDelay: '150ms' }}
+                  />
+                  <span
+                    className="h-2 w-2 rounded-full bg-primary animate-bounce"
+                    style={{ animationDelay: '300ms' }}
+                  />
+                </div>
               </div>
             )}
           </div>

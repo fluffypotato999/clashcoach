@@ -120,9 +120,66 @@ async def init_db():
                 created_at   TEXT NOT NULL
             );
 
-            CREATE INDEX IF NOT EXISTS idx_battles_tag    ON battles(player_tag);
-            CREATE INDEX IF NOT EXISTS idx_snapshots_tag  ON raw_snapshots(player_tag);
-            CREATE INDEX IF NOT EXISTS idx_trends_season  ON trend_snapshots(season);
+            -- Layer 1: matchup doctrine — one row per canonical archetype pair
+            CREATE TABLE IF NOT EXISTS matchup_doctrine (
+                id               TEXT PRIMARY KEY,
+                player_archetype TEXT NOT NULL,
+                opp_archetype    TEXT NOT NULL,
+                archetype_pair   TEXT NOT NULL,
+                favorability     TEXT CHECK(favorability IN ('favored','unfavored','even','skill_dependent')),
+                must_save_cards  TEXT DEFAULT '[]',  -- JSON array
+                punish_windows   TEXT DEFAULT '[]',  -- JSON array
+                key_lose_conditions TEXT DEFAULT '[]',
+                single_elixir_plan  TEXT DEFAULT '',
+                double_elixir_plan  TEXT DEFAULT '',
+                triple_elixir_plan  TEXT DEFAULT '',
+                confidence       REAL DEFAULT 0.5,
+                source           TEXT DEFAULT 'transcript',
+                patch_version    TEXT DEFAULT '',
+                created_at       TEXT NOT NULL,
+                updated_at       TEXT NOT NULL
+            );
+
+            -- Layer 2: structured tactical primitives (replaces freeform matchup_feedback)
+            CREATE TABLE IF NOT EXISTS tactical_primitives (
+                id               TEXT PRIMARY KEY,
+                player_archetype TEXT NOT NULL,
+                opp_archetype    TEXT NOT NULL DEFAULT '',
+                archetype_pair   TEXT NOT NULL DEFAULT '',
+                game_phase       TEXT NOT NULL DEFAULT 'any'
+                    CHECK(game_phase IN ('single','double','triple','overtime','any')),
+                tempo_state      TEXT DEFAULT 'any'
+                    CHECK(tempo_state IN ('ahead','even','behind','any')),
+                mistake_type     TEXT DEFAULT '',
+                correct_principle TEXT NOT NULL,
+                trigger_condition TEXT NOT NULL,
+                confidence       REAL NOT NULL DEFAULT 0.5,
+                source           TEXT NOT NULL DEFAULT 'transcript',
+                patch_version    TEXT DEFAULT '',
+                embedding        BLOB,
+                created_at       TEXT NOT NULL
+            );
+
+            -- Layer 2b: video evidence clips (populated by ingest_video.py)
+            CREATE TABLE IF NOT EXISTS evidence_clips (
+                id               TEXT PRIMARY KEY,
+                source_url       TEXT DEFAULT '',
+                source_file      TEXT DEFAULT '',
+                timestamp_start  REAL DEFAULT 0,
+                timestamp_end    REAL DEFAULT 0,
+                player_archetype TEXT DEFAULT '',
+                opp_archetype    TEXT DEFAULT '',
+                game_phase       TEXT DEFAULT '',
+                vl_analysis      TEXT DEFAULT '',
+                doctrine_id      TEXT REFERENCES matchup_doctrine(id),
+                created_at       TEXT NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_battles_tag       ON battles(player_tag);
+            CREATE INDEX IF NOT EXISTS idx_snapshots_tag     ON raw_snapshots(player_tag);
+            CREATE INDEX IF NOT EXISTS idx_trends_season     ON trend_snapshots(season);
+            CREATE INDEX IF NOT EXISTS idx_primitives_pair   ON tactical_primitives(player_archetype, opp_archetype);
+            CREATE INDEX IF NOT EXISTS idx_doctrine_pair     ON matchup_doctrine(archetype_pair);
         """)
         await db.commit()
 
@@ -157,6 +214,16 @@ async def init_db():
             await db.commit()
         except Exception:  # noqa: BLE001, SIM105
             pass  # column already exists
+
+        # Migration: add UNIQUE index on matchup_doctrine.archetype_pair (required for upsert)
+        try:
+            await db.execute(
+                "CREATE UNIQUE INDEX IF NOT EXISTS idx_doctrine_archetype_pair "
+                "ON matchup_doctrine(archetype_pair)"
+            )
+            await db.commit()
+        except Exception:  # noqa: BLE001, SIM105
+            pass
 
         print(f"✅ SQLite DB ready at {DB_PATH}")
 
@@ -379,6 +446,100 @@ async def get_all_matchup_feedback() -> list[dict]:
         }
         for r in rows
     ]
+
+
+async def upsert_matchup_doctrine(doctrine: dict) -> None:
+    """Insert or update a matchup doctrine entry (upsert by archetype_pair)."""
+    now = datetime.now(UTC).isoformat()
+    async with get_db() as db:
+        await db.execute(
+            """
+            INSERT INTO matchup_doctrine
+              (id, player_archetype, opp_archetype, archetype_pair,
+               favorability, must_save_cards, punish_windows, key_lose_conditions,
+               single_elixir_plan, double_elixir_plan, triple_elixir_plan,
+               confidence, source, patch_version, created_at, updated_at)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            ON CONFLICT(archetype_pair) DO UPDATE SET
+               favorability         = excluded.favorability,
+               must_save_cards      = excluded.must_save_cards,
+               punish_windows       = excluded.punish_windows,
+               key_lose_conditions  = excluded.key_lose_conditions,
+               single_elixir_plan   = excluded.single_elixir_plan,
+               double_elixir_plan   = excluded.double_elixir_plan,
+               triple_elixir_plan   = excluded.triple_elixir_plan,
+               confidence           = MAX(matchup_doctrine.confidence, excluded.confidence),
+               updated_at           = excluded.updated_at
+            """,
+            (
+                str(uuid.uuid4()),
+                doctrine["player_archetype"],
+                doctrine["opp_archetype"],
+                doctrine["archetype_pair"],
+                doctrine.get("favorability", "even"),
+                json.dumps(doctrine.get("must_save_cards", [])),
+                json.dumps(doctrine.get("punish_windows", [])),
+                json.dumps(doctrine.get("key_lose_conditions", [])),
+                doctrine.get("single_elixir_plan", ""),
+                doctrine.get("double_elixir_plan", ""),
+                doctrine.get("triple_elixir_plan", ""),
+                doctrine.get("confidence", 0.5),
+                doctrine.get("source", "transcript"),
+                doctrine.get("patch_version", ""),
+                now,
+                now,
+            ),
+        )
+        await db.commit()
+
+
+async def insert_tactical_primitive(primitive: dict) -> None:
+    """Insert a single tactical primitive row."""
+    now = datetime.now(UTC).isoformat()
+    async with get_db() as db:
+        await db.execute(
+            """
+            INSERT INTO tactical_primitives
+              (id, player_archetype, opp_archetype, archetype_pair,
+               game_phase, tempo_state, mistake_type,
+               correct_principle, trigger_condition,
+               confidence, source, patch_version, embedding, created_at)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            """,
+            (
+                str(uuid.uuid4()),
+                primitive["player_archetype"],
+                primitive.get("opp_archetype", ""),
+                primitive.get("archetype_pair", ""),
+                primitive.get("game_phase", "any"),
+                primitive.get("tempo_state", "any"),
+                primitive.get("mistake_type", ""),
+                primitive["correct_principle"],
+                primitive["trigger_condition"],
+                primitive.get("confidence", 0.5),
+                primitive.get("source", "transcript"),
+                primitive.get("patch_version", ""),
+                primitive.get("embedding"),
+                now,
+            ),
+        )
+        await db.commit()
+
+
+async def delete_primitives_by_source(source: str) -> int:
+    """Delete all primitives from a given source (used by --force)."""
+    async with get_db() as db:
+        cur = await db.execute("DELETE FROM tactical_primitives WHERE source = ?", (source,))
+        await db.commit()
+        return cur.rowcount
+
+
+async def delete_doctrine_by_source(source: str) -> int:
+    """Delete all doctrine rows from a given source (used by --force)."""
+    async with get_db() as db:
+        cur = await db.execute("DELETE FROM matchup_doctrine WHERE source = ?", (source,))
+        await db.commit()
+        return cur.rowcount
 
 
 async def get_all_battles_for_calibration(limit: int = 2000) -> list[dict]:
