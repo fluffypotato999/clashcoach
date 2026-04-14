@@ -16,7 +16,7 @@ PAIRS_FILE="$TRAINING_DIR/coaching_pairs.jsonl"
 PROCESSED_LOG="$TRAINING_DIR/processed_videos.json"
 MODELS_DIR="/data/models"
 LORA_OUTPUT="$MODELS_DIR/clashcoach-r1-lora"
-LLAMAFACTORY_DIR="$HOME/LLaMA-Factory"
+LLAMAFACTORY_BIN="$HOME/.local/bin/llamafactory-cli"
 N8N_WEBHOOK="http://localhost:5678/webhook/workflow-b-trigger-d1dc5e21"
 MIN_PAIRS_FOR_TRAINING=200
 INGEST=true
@@ -87,12 +87,11 @@ if [[ "$TRAIN" == "true" ]]; then
   log "Threshold met — starting LLaMA-Factory SFT..."
   mkdir -p "$MODELS_DIR"
 
-  # Register dataset with LLaMA-Factory
-  cp "$SCRIPT_DIR/dataset_info.json" "$LLAMAFACTORY_DIR/data/dataset_info.json"
-  # Symlink training data so LLaMA-Factory can find it by relative path
-  ln -sf "$PAIRS_FILE" "$LLAMAFACTORY_DIR/data/coaching_pairs.jsonl" 2>/dev/null || true
+  # Register dataset — LLaMA-Factory resolves dataset_dir relative to dataset_info.json
+  # The config points dataset_dir at /data/training where coaching_pairs.jsonl lives.
+  # Copy our dataset_info.json there so LLaMA-Factory can find it by name.
+  cp "$SCRIPT_DIR/dataset_info.json" "$TRAINING_DIR/dataset_info.json"
 
-  cd "$LLAMAFACTORY_DIR"
-  llamafactory-cli train "$SCRIPT_DIR/sft_config.yaml"
+  "$LLAMAFACTORY_BIN" train "$SCRIPT_DIR/sft_config.yaml"
   log "Training complete. LoRA adapter saved to $LORA_OUTPUT"
 fi
