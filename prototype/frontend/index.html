@@ -560,8 +560,56 @@
     .view-header h2 { font-size: 16px; font-weight: 700; }
     .view-header p { font-size: 12px; color: var(--text3); margin-top: 2px; }
   </style>
+
+  <!-- Supabase JS SDK -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+  <style>
+    #auth-overlay {
+      position: fixed; inset: 0; z-index: 9999;
+      background: #0A0A0F;
+      display: flex; align-items: center; justify-content: center;
+    }
+    #auth-overlay.hidden { display: none; }
+    .auth-card {
+      background: #111119;
+      border: 1px solid #2A2A40;
+      border-radius: 16px;
+      padding: 48px 40px;
+      width: 100%; max-width: 380px;
+      text-align: center;
+    }
+    .auth-logo { font-size: 28px; font-weight: 800; color: #F5A623; margin-bottom: 8px; letter-spacing: -0.5px; }
+    .auth-tagline { font-size: 13px; color: #6B7280; margin-bottom: 36px; }
+    .auth-btn {
+      display: flex; align-items: center; justify-content: center; gap: 10px;
+      width: 100%; padding: 12px 20px; border-radius: 10px; border: none;
+      font-size: 14px; font-weight: 600; cursor: pointer;
+      transition: opacity 0.2s, transform 0.15s; margin-bottom: 12px;
+    }
+    .auth-btn:hover { opacity: 0.85; transform: translateY(-1px); }
+    .auth-btn:active { transform: translateY(0); }
+    .auth-btn-discord { background: #5865F2; color: #fff; }
+    .auth-btn-google { background: #fff; color: #1E293B; }
+    .auth-footer { font-size: 11px; color: #374151; margin-top: 28px; }
+  </style>
 </head>
 <body>
+
+<div id="auth-overlay">
+  <div class="auth-card">
+    <div class="auth-logo">ClashCoach</div>
+    <div class="auth-tagline">AI-powered coaching for Clash Royale</div>
+    <button class="auth-btn auth-btn-discord" onclick="loginWith('discord')">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057c.002.022.015.043.03.056a19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994a.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z"/></svg>
+      Continue with Discord
+    </button>
+    <button class="auth-btn auth-btn-google" onclick="loginWith('google')">
+      <svg width="18" height="18" viewBox="0 0 24 24"><path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/><path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/><path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05"/><path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/></svg>
+      Continue with Google
+    </button>
+    <div class="auth-footer">Your data stays private. No ads, no tracking.</div>
+  </div>
+</div>
 
 <!-- Title bar -->
 <div class="titlebar">
@@ -956,7 +1004,7 @@
 <div class="toast" id="toast"></div>
 
 <script>
-const API = '';
+const API = 'https://api.declaw.fi';
 
 const POL_LEAGUE_NAMES = {
   1: 'Challenger I', 2: 'Challenger II', 3: 'Challenger III',
@@ -1448,6 +1496,15 @@ const MODEL_PRESETS = {
   lmstudio:  { baseUrl: 'http://localhost:1234/v1', model: 'qwen2.5-14b-instruct', apiKey: 'lm-studio' },
 };
 
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 function getModelSettings() {
   try { return JSON.parse(localStorage.getItem(MODEL_SETTINGS_KEY) || 'null'); } catch { return null; }
 }
@@ -1479,7 +1536,11 @@ function _refreshModelBadge() {
   const badge  = document.getElementById('model-badge');
   const clearB = document.getElementById('ms-clear-btn');
   if (cfg) {
-    badge.textContent = cfg.model + ' · ' + new URL(cfg.baseUrl).hostname;
+    try {
+      badge.textContent = cfg.model + ' · ' + new URL(cfg.baseUrl).hostname;
+    } catch {
+      badge.textContent = cfg.model + ' · ' + cfg.baseUrl;
+    }
     badge.className = 'model-settings-badge custom';
     clearB.style.display = '';
   } else {
@@ -1637,12 +1698,18 @@ async function previewMatchup() {
         opp_card_levels: oppCardLevels,
         player_deck_imgs: _playerDeckImgs,
         opp_deck_imgs: _oppDeckImgs,
-        llm_config: modelCfg || undefined,
+        llm_config: modelCfg
+          ? { base_url: modelCfg.baseUrl, api_key: modelCfg.apiKey, model: modelCfg.model }
+          : undefined,
       }),
     });
-    const data = await r.json();
+    let data;
+    try { data = await r.json(); } catch { data = {}; }
     if (!r.ok) {
-      const detail = data?.detail || `HTTP ${r.status}`;
+      const rawDetail = data?.detail;
+      const detail = Array.isArray(rawDetail)
+        ? rawDetail.map(e => e?.msg || JSON.stringify(e)).join('; ')
+        : (rawDetail || `HTTP ${r.status}`);
       reportEmpty.textContent = `⚠ ${detail}`;
       reportEmpty.style.display = 'block';
       btn.disabled = false;
@@ -1660,7 +1727,7 @@ async function previewMatchup() {
       <div class="matchup-win-bar">
         <div class="matchup-win-label">
           <span style="color:${winColor};font-size:15px;font-weight:800">YOU ${youPct}%</span>
-          <span style="color:var(--text3);font-size:11px;text-align:center;flex:1;padding:0 8px">${rep.matchup_label}</span>
+          <span style="color:var(--text3);font-size:11px;text-align:center;flex:1;padding:0 8px">${escapeHtml(rep.matchup_label)}</span>
           <span style="color:${oppColor};font-size:15px;font-weight:800">${oppPct}% OPP</span>
         </div>
         <div class="matchup-win-track">
@@ -1671,21 +1738,21 @@ async function previewMatchup() {
 
       <div class="report-section" style="border-left-color:var(--text3)">
         <div class="report-section-label" style="color:var(--text3)">WHY THIS SPLIT</div>
-        <p>${rep.win_reasoning}</p>
+        <p>${escapeHtml(rep.win_reasoning)}</p>
       </div>
 
       <div class="report-section tip">
         <div class="report-section-label">⚡ SINGLE ELIXIR (0:00–2:00)</div>
-        <p>${rep.single_elixir}</p>
+        <p>${escapeHtml(rep.single_elixir)}</p>
       </div>
 
       <div class="report-section tip">
         <div class="report-section-label">⚡⚡ DOUBLE &amp; TRIPLE ELIXIR (2:00–5:00)</div>
-        <p>${rep.double_elixir}</p>
+        <p>${escapeHtml(rep.double_elixir)}</p>
       </div>
 
       <div style="font-size:11px;color:var(--text3);margin-top:4px">
-        ${data.tokens_used} tokens · ${data.model}
+        ${data.tokens_used} tokens · ${escapeHtml(data.model)}
       </div>`;
 
     reportContent.style.display = 'flex';
@@ -2206,6 +2273,59 @@ async function init() {
     openTagModal();
   }
 }
+
+// ── Supabase Auth ─────────────────────────────────────────────────────────────
+const SUPABASE_URL = 'https://peikfsucsmddouyaludw.supabase.co';
+const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBlaWtmc3Vjc21kZG91eWFsdWR3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzUzNDEzMTYsImV4cCI6MjA5MDkxNzMxNn0.sKZ7nvYztpdEQOcV_xuhRSk7C_qFkmS4PvktqO44z4s';
+
+const _sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+let _authToken = null;
+
+function loginWith(provider) {
+  _sb.auth.signInWithOAuth({
+    provider,
+    options: { redirectTo: window.location.origin }
+  });
+}
+
+function showAuthOverlay() {
+  document.getElementById('auth-overlay').classList.remove('hidden');
+}
+
+function hideAuthOverlay() {
+  document.getElementById('auth-overlay').classList.add('hidden');
+}
+
+// Intercept fetch to inject auth token for all API calls
+const _origFetch = window.fetch;
+window.fetch = function(url, opts = {}) {
+  if (typeof url === 'string' && url.startsWith(API) && _authToken) {
+    opts = { ...opts, headers: { ...(opts.headers || {}), 'Authorization': 'Bearer ' + _authToken } };
+  }
+  return _origFetch(url, opts);
+};
+
+// React to sign-in / sign-out events
+_sb.auth.onAuthStateChange((_event, session) => {
+  if (session) {
+    _authToken = session.access_token;
+    hideAuthOverlay();
+    fetch(`${API}/me`).catch(() => {});
+  } else {
+    _authToken = null;
+    showAuthOverlay();
+  }
+});
+
+// Check existing session immediately (handles OAuth redirect callback too)
+_sb.auth.getSession().then(({ data: { session } }) => {
+  if (session) {
+    _authToken = session.access_token;
+    hideAuthOverlay();
+  } else {
+    showAuthOverlay();
+  }
+});
 
 checkBackend();
 init();

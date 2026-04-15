@@ -1,0 +1,14 @@
+[Unit]
+Description=ClashCoach AI Backend
+After=network.target
+
+[Service]
+User=fluffy
+WorkingDirectory=/home/fluffy/clashcoach/backend
+ExecStart=/home/fluffy/clashcoach/venv/bin/uvicorn main:app --host 127.0.0.1 --port 8001
+Restart=always
+RestartSec=5
+EnvironmentFile=/home/fluffy/clashcoach/backend/.env
+
+[Install]
+WantedBy=multi-user.target
