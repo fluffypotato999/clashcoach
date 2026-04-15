@@ -25,6 +25,7 @@ RETRAIN_MULTIPLIER=2         # retrain when pair count doubles
 POLL_INTERVAL=20             # seconds between transcript checks
 
 LAST_TRAINED_FILE="$TRAINING_DIR/last_trained_at.txt"
+TRAINING_HISTORY="$TRAINING_DIR/training_history.jsonl"
 last_trained_at=0            # pair count at last successful training run
 [[ -f "$LAST_TRAINED_FILE" ]] && last_trained_at=$(cat "$LAST_TRAINED_FILE")
 
@@ -75,31 +76,146 @@ maybe_train() {
     mkdir -p "$MODELS_DIR"
     cp "$SCRIPT_DIR/dataset_info.json" "$TRAINING_DIR/dataset_info.json"
 
-    # Stop Ollama to free ~24GB VRAM held by qwen3.5-35b.
-    # Restarted after training completes.
-    log "  Stopping Ollama to free VRAM..."
-    sudo systemctl stop ollama 2>/dev/null || true
-    sudo kill "$(pgrep -x ollama)" 2>/dev/null || true
-    sleep 8
+    # --- Isolate GPU from Ollama for the duration of training ---
+    #
+    # Strategy: keep Ollama alive but evict its loaded model and block its port.
+    # This prevents any in-flight request (e.g. Openclaw agent) from reloading
+    # the model mid-training and causing an OOM.
+    #
+    # Step 1: force-unload the large LLM models from VRAM.
+    # mxbai-embed-large stays loaded — it's tiny (~140MB) and used by Openclaw's
+    # embedding step, which does not conflict with training VRAM.
+    log "  Unloading large models from VRAM..."
+    curl -s -X POST http://localhost:11434/api/generate \
+        -d '{"model":"qwen3.5-35b:latest","keep_alive":0,"prompt":""}' \
+        --max-time 10 > /dev/null 2>&1 || true
+    curl -s -X POST http://localhost:11434/api/generate \
+        -d '{"model":"qwen3.5-35b-nothink:latest","keep_alive":0,"prompt":""}' \
+        --max-time 10 > /dev/null 2>&1 || true
+    curl -s -X POST http://localhost:11434/api/generate \
+        -d '{"model":"deepseek-r1:8b","keep_alive":0,"prompt":""}' \
+        --max-time 10 > /dev/null 2>&1 || true
+
+    # Step 2: block only the /api/chat and /api/generate endpoints via iptables
+    # string match — this prevents large model reloads while leaving /api/embed
+    # (used by Openclaw's Qdrant retrieval step) fully functional.
+    # Use REJECT so Openclaw gets an immediate error instead of a 30s hang.
+    log "  Blocking LLM inference endpoints for training window..."
+    sudo iptables -I INPUT 1 -p tcp --dport 11434 \
+        -m string --string "POST /api/chat" --algo bm \
+        -j REJECT --reject-with tcp-reset 2>/dev/null || true
+    sudo iptables -I INPUT 2 -p tcp --dport 11434 \
+        -m string --string "POST /api/generate" --algo bm \
+        -j REJECT --reject-with tcp-reset 2>/dev/null || true
+
+    # Step 3: poll rocm-smi until GPU[0] VRAM used < 2GB (model fully evicted).
+    local wait_secs=0
+    local vram_used
+    while [[ $wait_secs -lt 90 ]]; do
+        vram_used=$(rocm-smi --showmeminfo vram 2>/dev/null \
+            | awk '/GPU\[0\].*VRAM Total Used/ {print $NF}')
+        [[ -z "$vram_used" ]] && break
+        [[ "$vram_used" -lt 2000000000 ]] && break
+        log "  Waiting for VRAM eviction (${vram_used} bytes in use)..."
+        sleep 3
+        wait_secs=$((wait_secs + 3))
+    done
+    log "  VRAM clear — launching LLaMA-Factory..."
+
+    local train_start
+    train_start=$(date +%s)
 
     # CUDA_VISIBLE_DEVICES=0: use only the R9700 — exclude Raphael integrated GPU
     # expandable_segments avoids fragmentation on large model loads
     CUDA_VISIBLE_DEVICES=0 PYTORCH_ALLOC_CONF=expandable_segments:True \
         "$LLAMAFACTORY_BIN" train "$SCRIPT_DIR/sft_config.yaml"
     local train_exit=$?
-    log "  Restarting Ollama..."
-    sudo systemctl start ollama 2>/dev/null || true
-    sleep 5
+
+    local train_duration=$(( $(date +%s) - train_start ))
+
+    # Step 4: remove inference blocks regardless of training outcome.
+    log "  Restoring Ollama inference endpoints..."
+    sudo iptables -D INPUT -p tcp --dport 11434 \
+        -m string --string "POST /api/chat" --algo bm \
+        -j REJECT --reject-with tcp-reset 2>/dev/null || true
+    sudo iptables -D INPUT -p tcp --dport 11434 \
+        -m string --string "POST /api/generate" --algo bm \
+        -j REJECT --reject-with tcp-reset 2>/dev/null || true
+
+    # Track deployment state for the history log
+    local versioned_gguf=""
+    local deploy_outcome="skipped"
 
     if [[ $train_exit -eq 0 ]]; then
         log "  Training completed successfully"
         last_trained_at="$pairs"
         echo "$pairs" > "$LAST_TRAINED_FILE"
+
+        # --- Deploy merged model to Ollama as clash-royale-coach ---
+        log "  Merging LoRA adapter into base model (CPU, ~5 min)..."
+        "$LLAMAFACTORY_BIN" export "$SCRIPT_DIR/export_config.yaml"
+        local export_exit=$?
+
+        if [[ $export_exit -eq 0 ]]; then
+            log "  Converting merged model to GGUF (q8_0)..."
+            export PATH="$HOME/.local/bin:$PATH"
+            local gguf_timestamp
+            gguf_timestamp=$(date +%Y%m%d-%H%M%S)
+            versioned_gguf="/data/models/clash-royale-coach-${gguf_timestamp}-${pairs}pairs.gguf"
+            python3 /tmp/llama.cpp/convert_hf_to_gguf.py \
+                /data/models/clash-royale-coach-merged/ \
+                --outfile "$versioned_gguf" \
+                --outtype q8_0
+            local convert_exit=$?
+
+            if [[ $convert_exit -eq 0 ]]; then
+                # Update current symlink; prune versions older than the 3 newest
+                ln -sf "$versioned_gguf" /data/models/clash-royale-coach-current.gguf
+                local old_ggufs
+                old_ggufs=$(ls -t /data/models/clash-royale-coach-[0-9]*.gguf 2>/dev/null | tail -n +4)
+                if [[ -n "$old_ggufs" ]]; then
+                    echo "$old_ggufs" | xargs rm -f
+                    log "  Pruned old GGUF versions (keeping 3)"
+                fi
+
+                log "  Registering clash-royale-coach with Ollama..."
+                cat > /tmp/clash-royale-coach.modelfile << 'MODELEOF'
+FROM /data/models/clash-royale-coach-current.gguf
+PARAMETER temperature 0.5
+PARAMETER num_ctx 4096
+PARAMETER stop "<｜end▁of▁sentence｜>"
+MODELEOF
+                ollama create clash-royale-coach -f /tmp/clash-royale-coach.modelfile
+                log "  clash-royale-coach deployed — Workflow D primary path now active"
+                deploy_outcome="success"
+            else
+                log "  WARNING: GGUF conversion failed — keeping previous clash-royale-coach"
+                deploy_outcome="convert_failed"
+            fi
+        else
+            log "  WARNING: export failed (exit $export_exit) — keeping previous clash-royale-coach"
+            deploy_outcome="export_failed"
+        fi
     else
         log "  Training failed (exit $train_exit) — will retry next threshold"
         last_trained_at=0
         rm -f "$LAST_TRAINED_FILE"
+        deploy_outcome="train_failed"
     fi
+
+    # --- Append training history entry ---
+    local gguf_size=0
+    [[ -n "$versioned_gguf" && -f "$versioned_gguf" ]] && \
+        gguf_size=$(stat -c%s "$versioned_gguf" 2>/dev/null || echo 0)
+    printf '{"timestamp":"%s","pair_count":%d,"duration_seconds":%d,"outcome":"%s","gguf_path":"%s","gguf_size_bytes":%d}\n' \
+        "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+        "$pairs" \
+        "$train_duration" \
+        "$deploy_outcome" \
+        "$versioned_gguf" \
+        "$gguf_size" \
+        >> "$TRAINING_HISTORY"
+    log "  History logged → $TRAINING_HISTORY"
     return
 }
 

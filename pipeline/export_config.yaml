@@ -1,0 +1,13 @@
+### LLaMA-Factory LoRA export config
+### Merges the LoRA adapter back into the base model weights
+### Output is standard HuggingFace safetensors — Ollama imports directly
+
+model_name_or_path: /data/models/DeepSeek-R1-0528-Qwen3-8B
+adapter_name_or_path: /data/models/clashcoach-r1-lora
+template: deepseekr1
+finetuning_type: lora
+
+export_dir: /data/models/clash-royale-coach-merged
+export_size: 2          # split into 2 safetensor shards (~8GB each)
+export_device: cpu      # merge on CPU — no VRAM needed, doesn't conflict with Ollama
+export_legacy_format: false

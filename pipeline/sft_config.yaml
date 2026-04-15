@@ -8,7 +8,7 @@ model_name_or_path: /data/models/DeepSeek-R1-0528-Qwen3-8B
 dataset: clashcoach_sft
 dataset_dir: /data/training    # must contain dataset_info.json (copied by run_pipeline.sh)
 template: deepseekr1
-cutoff_len: 2048
+cutoff_len: 1024
 max_samples: 10000          # cap per dataset
 
 ### Training method
