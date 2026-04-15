@@ -134,7 +134,9 @@ def _qdrant_vectors() -> int:
     try:
         with urllib.request.urlopen(req, timeout=QDRANT_TIMEOUT_SECS) as resp:  # nosec B310
             data = json.loads(resp.read())
-        return data.get("result", {}).get("vectors_count", 0)
+        result = data.get("result", {})
+        # Qdrant uses points_count in newer versions, vectors_count in older
+        return result.get("points_count") or result.get("vectors_count") or 0
     except Exception:  # noqa: BLE001
         return -1
 
