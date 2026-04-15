@@ -24,8 +24,7 @@ MIN_PAIRS_FOR_TRAINING=50    # start first training run sooner
 RETRAIN_MULTIPLIER=2         # retrain when pair count doubles
 POLL_INTERVAL=20             # seconds between transcript checks
 
-last_trained_at=0            # pair count at last training run
-training_pid=0               # PID of background training process
+last_trained_at=0            # pair count at last successful training run
 
 log() { echo "[$(date '+%H:%M:%S')] $*"; }
 
@@ -55,13 +54,6 @@ maybe_train() {
     local pairs
     pairs=$(pair_count)
 
-    # Skip if training is already running
-    if [[ "$training_pid" -ne 0 ]] && kill -0 "$training_pid" 2>/dev/null; then
-        log "  Training still running (PID $training_pid, $pairs pairs) — skipping"
-        return
-    fi
-    training_pid=0
-
     # First run: need MIN_PAIRS
     if [[ "$last_trained_at" -eq 0 && "$pairs" -lt "$MIN_PAIRS_FOR_TRAINING" ]]; then
         log "  $pairs pairs (need $MIN_PAIRS_FOR_TRAINING to start training)"
@@ -81,10 +73,28 @@ maybe_train() {
     mkdir -p "$MODELS_DIR"
     cp "$SCRIPT_DIR/dataset_info.json" "$TRAINING_DIR/dataset_info.json"
 
-    "$LLAMAFACTORY_BIN" train "$SCRIPT_DIR/sft_config.yaml" &
-    training_pid=$!
-    last_trained_at="$pairs"
-    log "  Training started (PID $training_pid)"
+    # Stop Ollama to free ~24GB VRAM it holds for qwen3.5-35b.
+    # Restarted automatically after training completes.
+    log "  Stopping Ollama to free VRAM..."
+    sudo systemctl stop ollama
+    sleep 5
+
+    # CUDA_VISIBLE_DEVICES=0: use only the R9700 — exclude Raphael integrated GPU
+    # expandable_segments avoids fragmentation on large model loads
+    CUDA_VISIBLE_DEVICES=0 PYTORCH_ALLOC_CONF=expandable_segments:True \
+        "$LLAMAFACTORY_BIN" train "$SCRIPT_DIR/sft_config.yaml"
+    local train_exit=$?
+    log "  Restarting Ollama..."
+    sudo systemctl start ollama
+
+    if [[ $train_exit -eq 0 ]]; then
+        log "  Training completed successfully"
+        last_trained_at="$pairs"
+    else
+        log "  Training failed (exit $train_exit) — will retry next threshold"
+        last_trained_at=0
+    fi
+    return
 }
 
 log "=== Watch-and-Train started ==="
