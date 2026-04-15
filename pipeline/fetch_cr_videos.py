@@ -400,12 +400,18 @@ def main():
             audio.unlink(missing_ok=True)
             continue
 
-        # Extract metadata via LLM
+        # Extract metadata via LLM — non-fatal if Ollama is unavailable
         print("  extracting metadata via LLM...", flush=True)
         transcript_text = " ".join(s["text"] for s in segments)
-        meta = extract_metadata_via_llm(
-            video["title"], video.get("description", ""), transcript_text, video["channel"]
-        )
+        try:
+            meta = extract_metadata_via_llm(
+                video["title"], video.get("description", ""), transcript_text, video["channel"]
+            )
+        except Exception as exc:
+            print(
+                f"  WARNING: LLM metadata failed ({exc}), writing with empty metadata", flush=True
+            )
+            meta = {}
 
         # Final special-mode check using LLM's verdict
         if meta and meta.get("is_ladder_or_pol") is False:
