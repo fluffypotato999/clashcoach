@@ -8,6 +8,8 @@
 
 set -euo pipefail
 
+export PATH="$HOME/.local/bin:$PATH"
+
 TRANSCRIPT_DIR="/data/transcripts"
 TRAINING_DIR="/data/training"
 PAIRS_FILE="$TRAINING_DIR/coaching_pairs.jsonl"
@@ -21,7 +23,6 @@ N8N_WEBHOOK="http://localhost:5678/webhook/workflow-b-trigger-d1dc5e21"
 MIN_PAIRS_FOR_TRAINING=50    # start first training run sooner
 RETRAIN_MULTIPLIER=2         # retrain when pair count doubles
 POLL_INTERVAL=20             # seconds between transcript checks
-WORKFLOW_B_WAIT=75           # seconds to wait after each Workflow B trigger
 
 last_trained_at=0            # pair count at last training run
 training_pid=0               # PID of background training process
@@ -46,9 +47,8 @@ trigger_workflow_b() {
     log "  → Workflow B trigger for: $vid_id"
     curl -s -X POST "$N8N_WEBHOOK" \
          -H "Content-Type: application/json" \
-         -d "{}" > /dev/null
-    log "  → Waiting ${WORKFLOW_B_WAIT}s for Workflow B to complete..."
-    sleep "$WORKFLOW_B_WAIT"
+         -d "{\"video_id\":\"$vid_id\"}" > /dev/null
+    # No wait needed — video_id is passed explicitly so concurrent runs can't collide
 }
 
 maybe_train() {
@@ -106,11 +106,8 @@ while true; do
             continue
         fi
 
-        # New transcript — trigger Workflow B (sequential, one at a time)
+        # New transcript — fire immediately, no wait required
         trigger_workflow_b "$vid_id"
-
-        # Refresh processed list after the wait
-        processed=$(get_processed)
     done
 
     # After processing any new transcripts, check if training should start
