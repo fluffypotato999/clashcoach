@@ -223,11 +223,12 @@ MODELEOF
 }
 
 process_ingest_queue() {
-    [[ -f "$INGEST_QUEUE_FILE" ]] || return
+    # All early returns use explicit `return 0` so set -e in the caller is not triggered.
+    [[ -f "$INGEST_QUEUE_FILE" ]] || return 0
 
     # Only 1 ingest_url.py at a time — Whisper is heavy
     if pgrep -f "ingest_url.py" > /dev/null 2>&1; then
-        return
+        return 0
     fi
 
     # Find the first pending entry — extract id and url in one Python call to avoid double-read
@@ -245,7 +246,9 @@ for line in q.read_text().splitlines():
         print('ingest-queue parse error:', exc, file=sys.stderr)
 " 2>> /tmp/ingest_url.log) || true
 
-    [[ -z "$url" ]] && return
+    if [[ -z "$url" ]]; then
+        return 0
+    fi
 
     log "  → Ingest queue: processing $url (id=$queue_id)"
     nohup python3 "$SCRIPT_DIR/ingest_url.py" "$url" --queue-id "$queue_id" \
