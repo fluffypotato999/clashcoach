@@ -42,7 +42,7 @@ N8N_BASE = "http://localhost:5678"
 N8N_API_KEY = os.environ.get("N8N_API_KEY", "")
 QDRANT_BASE = "http://localhost:6333"
 QDRANT_API_KEY = os.environ.get("QDRANT_API_KEY", "cr-coach-qdrant-key")
-QDRANT_COLLECTION = "cr_gameplay_chunks"
+QDRANT_COLLECTION = "clash_royale_coaching"
 
 PAGE_SIZE = 20
 LOG_TAIL_LINES = 200

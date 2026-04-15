@@ -25,6 +25,7 @@ MIN_PAIRS_FOR_TRAINING=50    # start first training run sooner
 RETRAIN_MULTIPLIER=2         # retrain when pair count doubles
 POLL_INTERVAL=20             # seconds between transcript checks
 MAX_INFLIGHT_TRIGGERS=2      # max concurrent Workflow B runs (avoids task runner saturation)
+TRIGGER_TTL_SECS=900         # retry after 15 min if Workflow B errored and never wrote processed_videos.json
 
 LAST_TRAINED_FILE="$TRAINING_DIR/last_trained_at.txt"
 TRAINING_HISTORY="$TRAINING_DIR/training_history.jsonl"
@@ -257,10 +258,24 @@ log "Training threshold: $MIN_PAIRS_FOR_TRAINING pairs, then ${RETRAIN_MULTIPLIE
 # Cleared when a video shows up in processed_videos.json (Workflow B confirmed done).
 # triggered_count mirrors ${#triggered[@]} but avoids bash 5.2 nounset bug on empty arrays.
 declare -A triggered
+declare -A triggered_at   # epoch-second when each video was triggered
 triggered_count=0
 
 while true; do
     processed=$(get_processed)
+
+    # Expire stale in-flight entries — happens when Workflow B errors and never writes
+    # to processed_videos.json, which would otherwise deadlock the trigger loop forever.
+    _now=$(date +%s)
+    for _vid in "${!triggered[@]}"; do
+        _age=$(( _now - ${triggered_at[$_vid]:-0} ))
+        if [[ $_age -gt $TRIGGER_TTL_SECS ]]; then
+            log "  ⚠ Trigger TTL expired for $_vid (${_age}s since trigger) — will retry"
+            unset "triggered[$_vid]"
+            unset "triggered_at[$_vid]"
+            triggered_count=$(( triggered_count > 0 ? triggered_count - 1 : 0 ))
+        fi
+    done
 
     for f in "$TRANSCRIPT_DIR"/*.json; do
         [[ -f "$f" ]] || continue
@@ -289,6 +304,7 @@ while true; do
         # New transcript — fire once and track it
         trigger_workflow_b "$vid_id"
         triggered[$vid_id]=1
+        triggered_at[$vid_id]=$(date +%s)
         triggered_count=$(( triggered_count + 1 ))
     done
 
