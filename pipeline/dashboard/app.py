@@ -80,8 +80,10 @@ PROCESS_DEFS: dict[str, dict] = {
     },
     "litellm_proxy": {
         "label": "LiteLLM Proxy",
-        "pattern": "litellm_proxy.py",
-        "cmd": ["python3", str(SCRIPT_DIR / "litellm_proxy.py")],
+        # Runs as systemd service litellm-proxy.service; file is /etc/litellm/litellm-proxy.py
+        "pattern": "litellm-proxy.py",
+        "cmd": ["sudo", "systemctl", "start", "litellm-proxy"],
+        "stop_cmd": ["sudo", "systemctl", "stop", "litellm-proxy"],
         "log": "/tmp/litellm_proxy.log",  # nosec B108
     },
 }
@@ -242,9 +244,9 @@ def start_process(name: str) -> dict:
 def stop_process(name: str) -> dict:
     if name not in PROCESS_DEFS:
         raise HTTPException(status_code=404, detail=f"Unknown process: {name}")
-    result = subprocess.run(  # noqa: S603
-        ["pkill", "-f", PROCESS_DEFS[name]["pattern"]], capture_output=True, check=False
-    )
+    defn = PROCESS_DEFS[name]
+    stop_cmd = defn.get("stop_cmd", ["pkill", "-f", defn["pattern"]])
+    result = subprocess.run(stop_cmd, capture_output=True, check=False)  # noqa: S603
     return {"status": "stopped" if result.returncode == 0 else "not_running"}
 
 
