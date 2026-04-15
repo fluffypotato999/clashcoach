@@ -19,10 +19,12 @@ LORA_OUTPUT="$MODELS_DIR/clashcoach-r1-lora"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 LLAMAFACTORY_BIN="$HOME/.local/bin/llamafactory-cli"
 N8N_WEBHOOK="http://localhost:5678/webhook/workflow-b-trigger-d1dc5e21"
+INGEST_QUEUE_FILE="/data/ingest_queue.jsonl"
 
 MIN_PAIRS_FOR_TRAINING=50    # start first training run sooner
 RETRAIN_MULTIPLIER=2         # retrain when pair count doubles
 POLL_INTERVAL=20             # seconds between transcript checks
+MAX_INFLIGHT_TRIGGERS=2      # max concurrent Workflow B runs (avoids task runner saturation)
 
 LAST_TRAINED_FILE="$TRAINING_DIR/last_trained_at.txt"
 TRAINING_HISTORY="$TRAINING_DIR/training_history.jsonl"
@@ -219,13 +221,49 @@ MODELEOF
     return
 }
 
+process_ingest_queue() {
+    [[ -f "$INGEST_QUEUE_FILE" ]] || return
+
+    # Only 1 ingest_url.py at a time — Whisper is heavy
+    pgrep -f "ingest_url.py" > /dev/null 2>&1 && return
+
+    # Find the first pending entry
+    local entry
+    entry=$(python3 -c "
+import json, pathlib, sys
+q = pathlib.Path('$INGEST_QUEUE_FILE')
+for line in q.read_text().splitlines():
+    try:
+        e = json.loads(line)
+        if e.get('status') == 'pending':
+            print(json.dumps(e))
+            sys.exit(0)
+    except Exception:
+        pass
+" 2>/dev/null) || true
+
+    [[ -z "$entry" ]] && return
+
+    local queue_id url
+    queue_id=$(python3 -c "import json,sys; print(json.loads(sys.argv[1])['id'])" "$entry" 2>/dev/null) || return
+    url=$(python3 -c "import json,sys; print(json.loads(sys.argv[1])['url'])" "$entry" 2>/dev/null) || return
+
+    [[ -z "$url" ]] && return
+
+    log "  → Ingest queue: processing $url (id=$queue_id)"
+    nohup python3 "$SCRIPT_DIR/ingest_url.py" "$url" --queue-id "$queue_id" \
+        >> /tmp/ingest_url.log 2>&1 &
+}
+
 log "=== Watch-and-Train started ==="
 log "Watching $TRANSCRIPT_DIR every ${POLL_INTERVAL}s"
 log "Training threshold: $MIN_PAIRS_FOR_TRAINING pairs, then ${RETRAIN_MULTIPLIER}× each time"
 
 # Track videos already triggered this session to avoid duplicate Workflow B calls.
 # Cleared when a video shows up in processed_videos.json (Workflow B confirmed done).
+# triggered_count mirrors ${#triggered[@]} but avoids bash 5.2 nounset bug on empty arrays.
 declare -A triggered
+triggered_count=0
 
 while true; do
     processed=$(get_processed)
@@ -239,17 +277,29 @@ while true; do
 
         # Skip if Workflow B already confirmed this one done
         if echo "$processed" | grep -qxF "$vid_id"; then
-            unset "triggered[$vid_id]"   # allow re-trigger if it reappears as unprocessed
+            if [[ -n "${triggered[$vid_id]:-}" ]]; then
+                unset "triggered[$vid_id]"
+                triggered_count=$(( triggered_count > 0 ? triggered_count - 1 : 0 ))
+            fi
             continue
         fi
 
         # Skip if we already fired a trigger this session and it's still in-flight
         [[ -n "${triggered[$vid_id]:-}" ]] && continue
 
+        # Throttle: don't saturate the n8n task runner with concurrent executions
+        if [[ "$triggered_count" -ge "$MAX_INFLIGHT_TRIGGERS" ]]; then
+            break
+        fi
+
         # New transcript — fire once and track it
         trigger_workflow_b "$vid_id"
         triggered[$vid_id]=1
+        triggered_count=$(( triggered_count + 1 ))
     done
+
+    # Process any pending ingest queue entries (1 at a time — Whisper is heavy)
+    process_ingest_queue
 
     # After firing any new triggers, check if training should start
     maybe_train
