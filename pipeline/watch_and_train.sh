@@ -226,7 +226,9 @@ process_ingest_queue() {
     [[ -f "$INGEST_QUEUE_FILE" ]] || return
 
     # Only 1 ingest_url.py at a time — Whisper is heavy
-    pgrep -f "ingest_url.py" > /dev/null 2>&1 && return
+    if pgrep -f "ingest_url.py" > /dev/null 2>&1; then
+        return
+    fi
 
     # Find the first pending entry — extract id and url in one Python call to avoid double-read
     local queue_id url
