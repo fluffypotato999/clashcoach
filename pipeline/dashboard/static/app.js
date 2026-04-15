@@ -443,6 +443,10 @@ function bindIngest() {
   btn.addEventListener("click", async () => {
     const url = input.value.trim();
     if (!url) { toast("Enter a YouTube URL", "error"); return; }
+    if (!/(?:youtube\.com\/watch|youtu\.be\/)/.test(url)) {
+      toast("Must be a YouTube URL (youtube.com/watch or youtu.be)", "error");
+      return;
+    }
     btn.disabled = true;
     try {
       await post("/api/ingest", { url });

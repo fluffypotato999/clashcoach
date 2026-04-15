@@ -227,26 +227,20 @@ process_ingest_queue() {
     # Only 1 ingest_url.py at a time — Whisper is heavy
     pgrep -f "ingest_url.py" > /dev/null 2>&1 && return
 
-    # Find the first pending entry
-    local entry
-    entry=$(python3 -c "
+    # Find the first pending entry — extract id and url in one Python call to avoid double-read
+    local queue_id url
+    read -r queue_id url < <(python3 -c "
 import json, pathlib, sys
 q = pathlib.Path('$INGEST_QUEUE_FILE')
 for line in q.read_text().splitlines():
     try:
         e = json.loads(line)
-        if e.get('status') == 'pending':
-            print(json.dumps(e))
+        if e.get('status') == 'pending' and e.get('id') and e.get('url'):
+            print(e['id'], e['url'])
             sys.exit(0)
-    except Exception:
-        pass
-" 2>/dev/null) || true
-
-    [[ -z "$entry" ]] && return
-
-    local queue_id url
-    queue_id=$(python3 -c "import json,sys; print(json.loads(sys.argv[1])['id'])" "$entry" 2>/dev/null) || return
-    url=$(python3 -c "import json,sys; print(json.loads(sys.argv[1])['url'])" "$entry" 2>/dev/null) || return
+    except Exception as exc:
+        print('ingest-queue parse error:', exc, file=sys.stderr)
+" 2>> /tmp/ingest_url.log) || true
 
     [[ -z "$url" ]] && return
 
