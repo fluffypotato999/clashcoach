@@ -138,13 +138,15 @@ maybe_train() {
     local train_duration=$(( $(date +%s) - train_start ))
 
     # Step 4: remove inference blocks regardless of training outcome.
+    # Loop until no matching rules remain — -D only removes one at a time and
+    # multiple training runs can stack duplicate rules via -I.
     log "  Restoring Ollama inference endpoints..."
-    sudo iptables -D INPUT -p tcp --dport 11434 \
+    while sudo iptables -D INPUT -p tcp --dport 11434 \
         -m string --string "POST /api/chat" --algo bm \
-        -j REJECT --reject-with tcp-reset 2>/dev/null || true
-    sudo iptables -D INPUT -p tcp --dport 11434 \
+        -j REJECT --reject-with tcp-reset 2>/dev/null; do :; done
+    while sudo iptables -D INPUT -p tcp --dport 11434 \
         -m string --string "POST /api/generate" --algo bm \
-        -j REJECT --reject-with tcp-reset 2>/dev/null || true
+        -j REJECT --reject-with tcp-reset 2>/dev/null; do :; done
 
     # Track deployment state for the history log
     local versioned_gguf=""
