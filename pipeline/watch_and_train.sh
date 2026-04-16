@@ -22,6 +22,7 @@ N8N_WEBHOOK="http://localhost:5678/webhook/workflow-b-trigger-d1dc5e21"
 INGEST_QUEUE_FILE="/data/ingest_queue.jsonl"
 
 MIN_PAIRS_FOR_TRAINING=50    # start first training run sooner
+MAX_TRANSCRIPT_SEGMENTS=400  # skip transcripts longer than this — CoT LLM times out at 900s
 RETRAIN_MULTIPLIER=2         # retrain when pair count doubles
 POLL_INTERVAL=20             # seconds between transcript checks
 MAX_INFLIGHT_TRIGGERS=2      # max concurrent Workflow B runs (avoids task runner saturation)
@@ -295,6 +296,31 @@ while true; do
                 unset "triggered[$vid_id]"
                 triggered_count=$(( triggered_count > 0 ? triggered_count - 1 : 0 ))
             fi
+            continue
+        fi
+
+        # Skip transcripts that are too long — CoT generation times out after 900s
+        seg_count=$(python3 -c "
+import json, pathlib, sys
+try:
+    d = json.loads(pathlib.Path('$f').read_text())
+    print(len(d.get('transcript') or d.get('segments') or []))
+except Exception:
+    print(0)
+" 2>/dev/null || echo 0)
+        if [[ "$seg_count" -gt "$MAX_TRANSCRIPT_SEGMENTS" ]]; then
+            log "  Skipping $vid_id: $seg_count segments exceeds limit of $MAX_TRANSCRIPT_SEGMENTS"
+            # Mark as processed so we never retry it
+            python3 -c "
+import json, pathlib
+p = pathlib.Path('$PROCESSED_LOG')
+d = json.loads(p.read_text()) if p.exists() else {'processed': []}
+if '$vid_id' not in d['processed']:
+    d['processed'].append('$vid_id')
+    tmp = p.with_suffix('.tmp')
+    tmp.write_text(json.dumps(d, indent=2))
+    tmp.replace(p)
+" 2>/dev/null || true
             continue
         fi
 
