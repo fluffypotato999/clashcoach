@@ -27,6 +27,7 @@ RETRAIN_MULTIPLIER=2         # retrain when pair count doubles
 POLL_INTERVAL=20             # seconds between transcript checks
 MAX_INFLIGHT_TRIGGERS=2      # max concurrent Workflow B runs (avoids task runner saturation)
 TRIGGER_TTL_SECS=900         # retry after 15 min if Workflow B errored and never wrote processed_videos.json
+MAX_TRIGGER_RETRIES=5        # permanently skip after this many TTL expirations (catches 0-pair videos)
 
 LAST_TRAINED_FILE="$TRAINING_DIR/last_trained_at.txt"
 TRAINING_HISTORY="$TRAINING_DIR/training_history.jsonl"
@@ -266,7 +267,8 @@ log "Training threshold: $MIN_PAIRS_FOR_TRAINING pairs, then ${RETRAIN_MULTIPLIE
 # Cleared when a video shows up in processed_videos.json (Workflow B confirmed done).
 # triggered_count mirrors ${#triggered[@]} but avoids bash 5.2 nounset bug on empty arrays.
 declare -A triggered
-declare -A triggered_at   # epoch-second when each video was triggered
+declare -A triggered_at      # epoch-second when each video was triggered
+declare -A triggered_retries # how many times TTL has expired for each video
 triggered_count=0
 
 while true; do
@@ -278,9 +280,28 @@ while true; do
     for _vid in "${!triggered[@]}"; do
         _age=$(( _now - ${triggered_at[$_vid]:-0} ))
         if [[ $_age -gt $TRIGGER_TTL_SECS ]]; then
-            log "  ⚠ Trigger TTL expired for $_vid (${_age}s since trigger) — will retry"
-            unset "triggered[$_vid]"
-            unset "triggered_at[$_vid]"
+            _retries=$(( ${triggered_retries[$_vid]:-0} + 1 ))
+            if [[ $_retries -ge $MAX_TRIGGER_RETRIES ]]; then
+                log "  ✗ Giving up on $_vid after $_retries attempts — marking processed to stop retries"
+                python3 -c "
+import json, pathlib
+p = pathlib.Path('$PROCESSED_LOG')
+d = json.loads(p.read_text()) if p.exists() else {'processed': []}
+if '$_vid' not in d['processed']:
+    d['processed'].append('$_vid')
+    tmp = p.with_suffix('.tmp')
+    tmp.write_text(json.dumps(d, indent=2))
+    tmp.replace(p)
+" 2>/dev/null || true
+                unset "triggered[$_vid]"
+                unset "triggered_at[$_vid]"
+                unset "triggered_retries[$_vid]"
+            else
+                log "  ⚠ Trigger TTL expired for $_vid (${_age}s, retry $_retries/$MAX_TRIGGER_RETRIES) — will retry"
+                triggered_retries[$_vid]=$_retries
+                unset "triggered[$_vid]"
+                unset "triggered_at[$_vid]"
+            fi
             triggered_count=$(( triggered_count > 0 ? triggered_count - 1 : 0 ))
         fi
     done
@@ -296,6 +317,8 @@ while true; do
         if echo "$processed" | grep -qxF "$vid_id"; then
             if [[ -n "${triggered[$vid_id]:-}" ]]; then
                 unset "triggered[$vid_id]"
+                unset "triggered_at[$vid_id]"
+                unset "triggered_retries[$vid_id]"
                 triggered_count=$(( triggered_count > 0 ? triggered_count - 1 : 0 ))
             fi
             continue
