@@ -490,6 +490,16 @@ tr:hover td { background: rgba(255,255,255,0.02); }
 .badge-export_failed  { background: rgba(245,158,11,0.15); color: var(--warning); }
 .badge-convert_failed { background: rgba(245,158,11,0.15); color: var(--warning); }
 .badge-skipped  { background: rgba(100,116,139,0.15); color: var(--muted); }
+.badge-info     { background: rgba(59,130,246,0.15);  color: var(--info); }
+.badge-warn     { background: rgba(245,158,11,0.15);  color: var(--warning); }
+
+.synth-table { display: flex; flex-direction: column; gap: 0; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.synth-header,
+.synth-row    { display: grid; grid-template-columns: 14rem 1fr 6rem 7rem; gap: 12px; padding: 10px 16px; align-items: center; font-size: 0.82rem; }
+.synth-header { background: rgba(255,255,255,0.03); color: var(--muted); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; border-bottom: 1px solid var(--border); }
+.synth-row    { border-bottom: 1px solid var(--border); }
+.synth-row:last-child { border-bottom: none; }
+.synth-row:hover { background: rgba(255,255,255,0.02); }
 
 .url-cell {
   max-width: 280px;

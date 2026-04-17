@@ -102,6 +102,29 @@ function renderOverview() {
       ${metricCard("Training Runs", m ? m.training_runs : null)}
     </div>`;
 
+  const synthDetails = m && m.synthetic_details ? m.synthetic_details : [];
+  const synthHtml = `
+    <div class="section">
+      <div class="section-title">Synthetic Transcripts
+        <span class="badge badge-info" style="margin-left:8px">${m ? m.synthetic_processed : "—"}/${m ? m.synthetic_total : "—"} processed</span>
+      </div>
+      ${synthDetails.length === 0
+        ? `<div class="empty-state">No synthetic transcripts found.</div>`
+        : `<div class="synth-table">
+            <div class="synth-header">
+              <span>ID</span><span>Title</span><span>Segments</span><span>Status</span>
+            </div>
+            ${synthDetails.map(s => `
+              <div class="synth-row">
+                <span class="mono" style="font-size:0.72rem">${escHtml(s.id)}</span>
+                <span>${escHtml(s.title)}</span>
+                <span>${s.segments}</span>
+                <span><span class="badge ${s.processed ? "badge-success" : "badge-warn"}">${s.processed ? "processed" : "pending"}</span></span>
+              </div>`).join("")}
+          </div>`
+      }
+    </div>`;
+
   function processRow(name, defn) {
     if (!defn) return "";
     const running = defn.running;
@@ -165,7 +188,8 @@ function renderOverview() {
     <div class="section">
       <div class="section-title">n8n Workflows</div>
       ${workflowsHtml}
-    </div>`;
+    </div>
+    ${synthHtml}`;
 }
 
 function bindOverview() {

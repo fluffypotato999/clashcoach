@@ -180,27 +180,44 @@ def _write_pair_lines(lines: list[str]) -> None:
 
 @app.get("/api/metrics")
 def get_metrics() -> dict:
-    all_transcripts = (
-        [f for f in TRANSCRIPTS_DIR.glob("*.json") if not f.stem.startswith("synthetic_")]
-        if TRANSCRIPTS_DIR.exists()
-        else []
-    )
+    all_files = list(TRANSCRIPTS_DIR.glob("*.json")) if TRANSCRIPTS_DIR.exists() else []
+    real_transcripts = [f for f in all_files if not f.stem.startswith("synthetic_")]
+    synthetic_files = [f for f in all_files if f.stem.startswith("synthetic_")]
 
-    processed_count = 0
+    processed_ids: list[str] = []
     if PROCESSED_LOG.exists():
         with contextlib.suppress(Exception):
-            processed_count = len(json.loads(PROCESSED_LOG.read_text()).get("processed", []))
+            processed_ids = json.loads(PROCESSED_LOG.read_text()).get("processed", [])
+
+    real_processed = sum(1 for v in processed_ids if not v.startswith("synthetic_"))
 
     training_runs = 0
     if TRAINING_HISTORY.exists():
         training_runs = sum(1 for ln in TRAINING_HISTORY.read_text().splitlines() if ln.strip())
 
+    synthetic_details = []
+    for f in sorted(synthetic_files, key=lambda x: x.stem):
+        with contextlib.suppress(Exception):
+            d = json.loads(f.read_text())
+            segs = d.get("transcript") or d.get("segments") or []
+            synthetic_details.append(
+                {
+                    "id": f.stem,
+                    "title": d.get("title", f.stem),
+                    "segments": len(segs),
+                    "processed": f.stem in processed_ids,
+                }
+            )
+
     return {
-        "transcripts_total": len(all_transcripts),
-        "transcripts_processed": processed_count,
+        "transcripts_total": len(real_transcripts),
+        "transcripts_processed": real_processed,
         "qdrant_vectors": _qdrant_vectors(),
         "training_pairs": len(_read_pair_lines()),
         "training_runs": training_runs,
+        "synthetic_total": len(synthetic_files),
+        "synthetic_processed": sum(1 for s in synthetic_details if s["processed"]),
+        "synthetic_details": synthetic_details,
     }
 
 
