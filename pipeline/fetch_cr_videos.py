@@ -403,21 +403,34 @@ def main():
         # Extract metadata via LLM — non-fatal if Ollama is unavailable
         print("  extracting metadata via LLM...", flush=True)
         transcript_text = " ".join(s["text"] for s in segments)
+        llm_ok = False
         try:
             meta = extract_metadata_via_llm(
                 video["title"], video.get("description", ""), transcript_text, video["channel"]
             )
+            llm_ok = bool(meta)
         except Exception as exc:
-            print(
-                f"  WARNING: LLM metadata failed ({exc}), writing with empty metadata", flush=True
-            )
+            print(f"  WARNING: LLM metadata failed ({exc})", flush=True)
             meta = {}
 
-        # Final special-mode check using LLM's verdict
-        if meta and meta.get("is_ladder_or_pol") is False:
-            print("  SKIP: LLM flagged as non-ladder content")
-            audio.unlink(missing_ok=True)
-            continue
+        # Content gate — must confirm it's CR ladder/PoL gameplay.
+        # When LLM succeeds: trust its is_ladder_or_pol verdict directly.
+        # When LLM fails: fall back to title keyword check — require at least
+        # one CR indicator so a non-CR video (e.g. CookieRun) cannot slip
+        # through on an Ollama timeout.
+        cr_title_keywords = ["clash royale", "clash", "royale", " cr "]
+        if llm_ok:
+            if meta.get("is_ladder_or_pol") is False:
+                print("  SKIP: LLM flagged as non-ladder/non-CR content")
+                audio.unlink(missing_ok=True)
+                continue
+        else:
+            title_lower = video["title"].lower()
+            if not any(kw in title_lower for kw in cr_title_keywords):
+                print(f"  SKIP: LLM unavailable and title has no CR keywords — '{video['title']}'")
+                audio.unlink(missing_ok=True)
+                continue
+            print("  LLM unavailable — title passed CR keyword check, proceeding")
 
         # Write JSON
         out_path = write_transcript(video, segments, meta)
