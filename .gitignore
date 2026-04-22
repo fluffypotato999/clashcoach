@@ -43,6 +43,9 @@ coverage/
 # AWS CDK
 cdk.out/
 .env*
+# Allow committed env *templates* (no secrets).
+!coachroyale/cloud_prototype/declaw-frontend/.env.example
+!coachroyale/cloud_prototype/declaw-backend/.env.example
 prototype/backend/clashcoach_dev.db
 
 # Pipeline data outputs (not source)

@@ -2,11 +2,21 @@ const isLocalDev =
   typeof window !== 'undefined' &&
   (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
 
-const API_BASE = isLocalDev ? 'http://localhost:8001/api' : 'https://api.declaw.fi/api';
+const rawApiBase = import.meta.env.VITE_API_BASE_URL?.trim();
+const API_BASE =
+  rawApiBase && rawApiBase.length > 0
+    ? rawApiBase
+    : isLocalDev
+      ? 'http://localhost:8001/api'
+      : 'https://api.declaw.fi/api';
 
-const AI_WORKER_URL = isLocalDev
-  ? 'http://localhost:8001/api/analyze' // Fallback to backend in local dev
-  : 'https://declaw-ai.siddharth-denduluri.workers.dev';
+const rawAiWorker = import.meta.env.VITE_AI_WORKER_URL?.trim();
+const AI_WORKER_URL =
+  rawAiWorker && rawAiWorker.length > 0
+    ? rawAiWorker
+    : isLocalDev
+      ? 'http://localhost:8001/api/analyze' // Fallback to backend in local dev
+      : 'https://declaw-ai.siddharth-denduluri.workers.dev';
 
 export interface PlayerData {
   name: string;

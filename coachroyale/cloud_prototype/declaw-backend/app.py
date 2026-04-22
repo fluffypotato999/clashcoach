@@ -2,7 +2,7 @@
 
 from flask import Flask, jsonify
 
-from config import ALLOWED_ORIGINS, ANTHROPIC_API_KEY, CLASH_API_KEY
+from config import ALLOWED_ORIGINS, ANTHROPIC_API_KEY, CLASH_API_KEY, validate_config
 from routes.analyze import analyze_bp
 from routes.cards import cards_bp
 from routes.clan import clan_bp
@@ -21,6 +21,7 @@ def create_app() -> Flask:
         registered and CORS middleware applied.
     """
     app = Flask(__name__)
+    validate_config()
     app.config["CLASH_API_KEY"] = CLASH_API_KEY
     app.config["ANTHROPIC_API_KEY"] = ANTHROPIC_API_KEY
     app.config["ALLOWED_ORIGINS"] = ALLOWED_ORIGINS
