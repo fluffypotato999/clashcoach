@@ -120,6 +120,99 @@ Each phase is shipped as small, independently reviewable PRs on the
   invalidation, webhook replay, migration steps, GDPR manual
   replay.
 
+## Phase D — Design polish (`declaw-frontend`)
+
+Non-behavioral UI/UX refinements from the design critique of the
+mobile-first dark-theme SPA (Vite/React 19 + Tailwind 4 + shadcn,
+`max-w-lg` lockup, purple/gold OKLCH, Geist, glass cards). Each slot
+is a small, independently reviewable PR. Visual-regression
+screenshots before/after for each.
+
+- **D1** Visual hierarchy in the player view. Promote **Trophies**
+  and **Win Rate** to a "hero row" at the top of `StatsPanel` with
+  large numbers (e.g. `text-3xl` solid gold) and subtitles; demote
+  the other six stats to the existing 2-col grid. In `PlayerHeader`,
+  lead with a single large trophy number with level/arena as small
+  metadata; move the current deck into a collapsible "Current Deck"
+  strip (or into the Stats tab). Reserve the `gold-text` gradient
+  for the logo only; trophies use solid `text-primary`.
+- **D2** Accessibility pass on icon-only controls and contrast.
+  Add `aria-label` to every icon-only button (sync, sign-out,
+  delete, edit, tab triggers where icon-only). Introduce an
+  `<IconButton aria-label>` primitive. Lift `--muted-foreground`
+  lightness to ~`oklch(0.7 …)` for small text (fixes the
+  `text-[10px]` level chip and `text-xs` captions at small sizes).
+  Replace the global `min-height: 44px` override in `index.css`
+  with per-component hit-area padding so compact rows (e.g.
+  `TrackedPlayers` `h-7 w-7`) stay compact while keeping ≥ 44 px
+  tap targets. Add `aria-live="polite"` to the main region for
+  skeleton→loaded transitions. Audit focus rings on cards using
+  `overflow-hidden` (notably `PlayerHeader`) so the `--ring` isn't
+  clipped. Add `inputMode="text" autoCapitalize="characters"
+  spellCheck={false} maxLength={12}` to the tag search input.
+- **D3** Responsive desktop layout. Replace the global `max-w-lg`
+  cap with `max-w-lg md:max-w-2xl xl:max-w-5xl`; flip `StatsPanel`
+  to `grid-cols-4` at `md+`, `BattleLog` to `lg:grid-cols-2`. Tabs
+  stay full-width; below a small breakpoint, tabs go icon-only
+  (labels via `aria-label`) with the active tab expanding to show
+  its label. Keeps the mobile identity; rewards desktop users with
+  parallel scanning.
+- **D4** Lock design tokens; retire ad-hoc values. One pass to map
+  hard-coded `rounded-xl` / `rounded-lg` / `rounded-3xl`,
+  `p-3 sm:p-4` / `p-4 sm:p-6` / `p-6`, and typography
+  (`text-[10px]` / `text-xs` / `text-sm` / …) onto a small token
+  set: two card paddings (`p-4` dense, `p-6` hero), radius via
+  `rounded-[--radius-md]` etc., and five text roles (caption,
+  label, body, title, hero) exposed as utility classes or a `Text`
+  component. Codify shadcn button `size` variants (`sm`, `md`,
+  `touch`) and remove the global min-height override (D2).
+  Consolidate the Google/Discord buttons into a single
+  `<OAuthButton provider>` with brand tokens in `@theme`.
+  Standardize section list spacing to `space-y-3` (tracked players
+  + battle log).
+- **D5** Sign-in value proposition + paywall placement. Add a
+  one-liner near the Crown hero on the signed-out empty state:
+  *"Sign in with Google or Discord to save players, battles, and
+  AI coaching history."* Keep search as the primary CTA; the two
+  provider icons become secondary. Rewrite the tag validator
+  error from *"Tags only contain: 0289PYLQGRJCUV"* to *"That
+  doesn't look like a Clash Royale tag."* + a small *"How do I
+  find my tag?"* help popover. Move `UpgradeButton` out from
+  between `PlayerHeader` and the tabs into a single dismissible
+  banner below the header, and/or into the Analysis/Coach empty
+  states where the paywall is contextually relevant — never more
+  than one surface per session.
+- **D6** Safer destructive and silent actions. Give the sync
+  button (`RefreshCw`) a visible or hover/focus label, a
+  success/failure toast, and a *"Last synced 3m ago"* caption.
+  Protect `TrackedPlayers` delete: confirm step or move delete
+  into a swipe action / overflow menu so it can't be mis-tapped
+  next to "select player" (especially with the current
+  `min-height: 44px` stretch). Add a *Clear saved tag* affordance
+  next to the tag on the signed-out home, or only pre-fill the
+  input from `localStorage` instead of auto-submitting on mount.
+- **D7** Empty-state, outcome, and semantic-color consistency.
+  Make the `TrackedPlayers` empty state match the home empty-state
+  pattern (icon + heading + helper text), not tiny muted body
+  copy. In `BattleLog`, render **Draw** at full text brightness
+  with a small neutral dot marker so it reads as a distinct
+  outcome (not a near-disappearing gray). Lock a tiny semantic
+  palette and use it consistently: `primary`=gold (brand),
+  `victory`=green, `defeat`=red, `chart-5` for charts only —
+  e.g. *Win Rate* uses `victory` when ≥ 50% and `defeat` below
+  (or always `primary`); *War Wins* stops using `chart-5` blue.
+
+### Phase D exit criteria
+
+- Lighthouse a11y ≥ 95 on the three main screens
+  (signed-out home, player stats, battle log).
+- Axe CLI run in CI on the built site with zero serious/critical
+  issues.
+- Visual-regression screenshots (mobile 390 px, tablet 768 px,
+  desktop 1280 px) attached to each D-slot PR.
+- No change to any API call, route, state shape, or flow — all
+  diffs confined to `declaw-frontend/`.
+
 ---
 
 ## PR sequence on `clawdad-fixes`
@@ -140,6 +233,15 @@ Each phase is shipped as small, independently reviewable PRs on the
 14. P4.8 — CSP report-only, Talisman non-forcing
 15. P6.1 + P6.2 + P6.3 + P6.4 — Staging, Dockerfile, release
     workflow, runbook
-16. Enforcement: flip `WORKER_AUTH`, payments writeback (P4.5),
+16. D1 — Player view hierarchy (hero row, demote deck)
+17. D4 — Design tokens + `<OAuthButton>` + retire min-height
+    override (paired with D2 so compact rows survive the flip)
+18. D2 — Accessibility pass (aria-labels, contrast, focus, input
+    attrs, `<IconButton>` primitive)
+19. D3 — Responsive desktop caps + grid bumps
+20. D5 — Sign-in value prop, tag validator copy, upgrade placement
+21. D6 — Sync toasts + safer delete + clear saved tag
+22. D7 — Empty/draw states + semantic color lockdown
+23. Enforcement: flip `WORKER_AUTH`, payments writeback (P4.5),
     CSP enforce, auth enforce — only once dashboards show zero
     legitimate failures.
