@@ -202,6 +202,109 @@ screenshots before/after for each.
   e.g. *Win Rate* uses `victory` when ≥ 50% and `defeat` below
   (or always `primary`); *War Wins* stops using `chart-5` blue.
 
+### D8–D14 (added from deeper UI pass, 2026-04-22)
+
+These slots came out of a line-level pass over `declaw-frontend`
+(App.tsx, PlayerHeader, StatsPanel, SearchBar, BattleLog, AuthButton,
+TrackedPlayers, UpgradeButton, CoachChat, AnalysisPanel, LoadingState,
+index.css). They're filed in bd as tasks under the Phase D epic
+(`cr-5hb`), priorities shown below.
+
+- **D8** Safe AI-result markdown rendering *(bd: `cr-5hb.2`, p1)* —
+  replace `AnalysisPanel.renderMarkdown` + `dangerouslySetInnerHTML`
+  with `react-markdown` + `rehype-sanitize` + `remark-gfm` behind a
+  shared `<MarkdownSafe>` component used by analysis and chat.
+  Closes the XSS bug `cr-8cl`.
+- **D9** `<CardIcon>` for every Supercell/OAuth CDN image *(bd:
+  `cr-5hb.3`, p2)* — `onError` SVG fallback, `decoding="async"`,
+  `fetchpriority` split between PlayerHeader deck (high) and battle
+  tiles (low), `referrerpolicy="no-referrer"` on avatars.
+- **D10** Layout-stability / CLS budget *(bd: `cr-5hb.4`, p2)* —
+  lazy-init `savedTag` (App.tsx:42), match skeleton height to the
+  loaded PlayerHeader, pre-allocate `min-h-[520px]` on the stats
+  tab content, and gate a Web Vitals logger on `VITE_WEB_VITALS`.
+- **D11** iOS sticky-header backdrop-blur seam *(bd: `cr-5hb.5`,
+  p3)* — force the sticky header onto its own composite layer via
+  `transform: translate3d(0,0,0)` + `will-change: backdrop-filter`
+  in a reusable `.sticky-blur` utility.
+- **D12** Tag input robustness *(bd: `cr-5hb.6`, p2)* —
+  `inputMode`/`autoCapitalize`/`spellCheck`/`minLength`/`maxLength`/
+  `pattern` attrs on the search input; strip `#` and uppercase
+  live; length-aware error copy; add a Paste button behind a user
+  gesture. Closes bug `cr-u50`.
+- **D13** Chat + result UX *(bd: `cr-5hb.7`, p2)* — drop
+  `max-h-80` nested scroll on narrow viewports, add
+  `role="log" aria-live="polite"` to messages, SR-only "You:" on
+  user bubbles, focus new coach messages on arrival, extract the
+  typing-dots animation with an `aria-label`, blur input on send
+  on mobile, stabilize Search button width during loading.
+- **D14** `sonner` toast primitive + adoption *(bd: `cr-5hb.8`,
+  p2)* — single primitive replaces the hand-rolled upgrade-success
+  banner (App.tsx:157-169), the sync callsites (App.tsx:94-104 and
+  AnalysisPanel.tsx:89-100), and the silent `TrackedPlayers.handleRemove`
+  (adding "Removed @Player" + Undo for 6s, which also resolves
+  D6's accidental-delete risk without a modal confirm).
+
+### Bugs discovered during the deeper UI pass
+
+Filed as `bug` issues with `discovered-from: cr-5hb`; the XSS and
+regex bugs are `blocked-by` their respective D-slots.
+
+- `cr-4tk` **p1** — `persistBattles` ignores the `isOnTeam` remap,
+  so 2v2 / friendly battles save inverted result/crown/trophy data
+  to Supabase. UI is correct; database is wrong.
+- `cr-8cl` **p1 / security** — XSS in `AnalysisPanel`'s
+  `renderMarkdown` + `dangerouslySetInnerHTML`. Closed by **D8**.
+- `cr-b7r` **p2** — restored-session auto-search loses Supabase
+  persistence because `user` is `null` on first render; the
+  `handleSearch` closure captures that null and skips the `if
+  (user)` branches. First-visit-after-a-week sessions stop
+  accumulating history silently.
+- `cr-dqx` **p2** — `BattleLog.tsx:97` reads `battle.gameMode.name`
+  without optional chain; rare modes (bot/tutorial) crash the log.
+- `cr-u50` **p3** — `TAG_REGEX` uses `/i` so lowercase is accepted
+  but the error copy implies uppercase-only; also no min/max length
+  gate. Closed by **D12**.
+- `cr-au7` **p3** — `BattleLog` hides the trophy-change badge when
+  the delta is exactly `0`, losing info on legitimate ±0 events.
+
+### C. Micro-fixes that ride inside D1–D7 PRs
+
+Not separate bd issues — attach as notes to the respective D-slot
+children once they're filed so the bigger PRs don't leave them
+behind.
+
+- **In D2** — delete the global `button, a, [role="tab"]
+  { min-height: 44px }` in `index.css:142-144` (it breaks
+  `TrackedPlayers` `h-7 w-7` and `AnalysisPanel` `h-8` sync);
+  replace with a `size="touch"` shadcn Button variant applied
+  only to primary CTAs. Fix `CoachChat.tsx:59` `text-foreground/50`
+  (fails AA). Extract the four near-identical `<TabsTrigger>`s in
+  `App.tsx:259-286` into a local `<CoachTab>`. Add
+  `group-focus-within:opacity-100` to `TrackedPlayers.tsx:55` so
+  keyboard users can reach the delete/search actions.
+- **In D4** — migrate `text-amber-500` / `border-amber-500/*`
+  (AnalysisPanel L336-346, L351, L417, L421) and
+  `text-violet-400` / `border-violet-500/*` (L371-381) to OKLCH
+  theme tokens (new `--experimental` / `--custom` or reuse
+  `chart-3`/`chart-4`). Six `text-[10px]` sites become a single
+  `.text-overline` (11px, uppercase, tracking-wider). Delete or
+  adopt the dead `--font-heading` variable in `index.css:9`.
+- **In D3** — below `sm`, collapse `TabsList` in `App.tsx:258` to
+  icon-only with `aria-label`; expand the active tab to show its
+  label. Fixes wrap/truncate on < 360px.
+- **In D5** — move a secondary `<AuthButton />` *into* the
+  signed-out empty-state card (`App.tsx:315-325`) under the copy
+  so the sign-in pitch and the action live together.
+- **In D6** — replace `title="Sync latest battles"` on the header
+  sync button (`App.tsx:195`) with `aria-label` + a visible
+  hover/focus popover. Consolidate the two sync callsites
+  (App.tsx:94-104 and AnalysisPanel.tsx:89-100) to a single lifted
+  handler so there's one source of truth.
+- **In D7** — add a `Retry` button to the error surface at
+  `App.tsx:235-242` so a transient CF/API hiccup doesn't force the
+  user to re-type.
+
 ### Phase D exit criteria
 
 - Lighthouse a11y ≥ 95 on the three main screens
