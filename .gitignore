@@ -32,12 +32,18 @@ node_modules/
 .next/
 dist/
 .env.local
+coverage/
+*.tsbuildinfo
+.vite/
+
+# Cloudflare Wrangler
+.wrangler/
+.dev.vars
 
 # AWS CDK
 cdk.out/
 .env*
 prototype/backend/clashcoach_dev.db
-=
 
 # Pipeline data outputs (not source)
 prototype/backend/ingested_transcripts.json
