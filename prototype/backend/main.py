@@ -514,8 +514,9 @@ async def sync_player_auth(player_tag: str, authorization: str | None = Header(N
 @app.get("/analytics/{player_tag}")
 async def get_player_analytics(player_tag: str, authorization: str | None = Header(None)):
     user = await get_optional_user(authorization)
-    user_id = user.id if user else "anonymous"
-    state = get_analytics(sb, user_id, player_tag)
+    if not user:
+        return {"player_state": {}}
+    state = get_analytics(sb, user.id, player_tag)
     return {"player_state": state}
 
 
@@ -526,8 +527,9 @@ async def list_battles(
     authorization: str | None = Header(None),
 ):
     user = await get_optional_user(authorization)
-    user_id = user.id if user else "anonymous"
-    battles = get_battles(sb, user_id, player_tag, limit)
+    if not user:
+        return {"player_tag": player_tag, "battles": [], "count": 0}
+    battles = get_battles(sb, user.id, player_tag, limit)
     return {"player_tag": player_tag, "battles": battles, "count": len(battles)}
 
 
