@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { SearchBar } from '@/components/SearchBar';
 import { PlayerHeader } from '@/components/PlayerHeader';
@@ -23,6 +23,7 @@ import { WeeklyPlanPanel } from '@/components/WeeklyPlan';
 import { CoachChat } from '@/components/CoachChat';
 import { UpgradeButton } from '@/components/UpgradeButton';
 import { syncPlayer } from '@/lib/api';
+import { supabase } from '@/lib/supabase';
 
 const STORAGE_KEY = 'declaw_last_tag';
 
@@ -38,7 +39,10 @@ function App() {
   const [syncing, setSyncing] = useState(false);
   const [upgradeMessage, setUpgradeMessage] = useState<string | null>(null);
 
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
+
+  /** True after a successful search completed while `user` was still null (Supabase session not restored yet). cr-b7r */
+  const missedCloudBackfillRef = useRef(false);
 
   const savedTag = typeof window !== 'undefined' ? (localStorage.getItem(STORAGE_KEY) ?? '') : '';
 
@@ -127,29 +131,50 @@ function App() {
         setPlayer(playerData);
         setLoading(false);
 
-        // Auto-save to Supabase if logged in
-        if (user) {
-          addTrackedPlayer(normalizedTag, playerData.name).catch((e) =>
-            console.error('Failed to save tracked player:', e),
-          );
-          persistPlayerSnapshot(playerData, normalizedTag);
-        }
+        let didCloudPersist = false;
 
         // Fetch battles in background
+        let battleData: Battle[] = [];
         setBattlesLoading(true);
         try {
-          const battleData = await fetchBattleLog(normalizedTag);
+          battleData = await fetchBattleLog(normalizedTag);
           setBattles(battleData);
-
-          // Auto-save battles to Supabase if logged in
-          if (user && battleData.length > 0) {
-            persistBattles(normalizedTag, battleData);
-          }
         } catch {
           // Battles failing shouldn't block the UI
         } finally {
           setBattlesLoading(false);
         }
+
+        // Auto-save to Supabase when the React `user` was already available
+        if (user) {
+          didCloudPersist = true;
+          addTrackedPlayer(normalizedTag, playerData.name).catch((e) =>
+            console.error('Failed to save tracked player:', e),
+          );
+          persistPlayerSnapshot(playerData, normalizedTag);
+          if (battleData.length > 0) {
+            persistBattles(normalizedTag, battleData);
+          }
+        }
+
+        // `user` from the hook can be stale inside this async closure if the
+        // Supabase session finishes restoring while we awaited the API.
+        const {
+          data: { user: liveUser },
+        } = await supabase.auth.getUser();
+        if (liveUser && !didCloudPersist) {
+          didCloudPersist = true;
+          addTrackedPlayer(normalizedTag, playerData.name).catch((e) =>
+            console.error('Failed to save tracked player:', e),
+          );
+          persistPlayerSnapshot(playerData, normalizedTag);
+          if (battleData.length > 0) {
+            persistBattles(normalizedTag, battleData);
+          }
+        }
+
+        // If still no session after a live read, defer until useAuth hydrates. cr-b7r
+        missedCloudBackfillRef.current = !liveUser && !didCloudPersist;
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to load player');
         setLoading(false);
@@ -180,6 +205,23 @@ function App() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Restored local tag + auto-search can finish before Supabase restores
+  // the session, so handleSearch saw user===null and skipped cloud writes.
+  // When auth finishes hydrating, replay persistence once. cr-b7r
+  useEffect(() => {
+    if (authLoading || !user || !player || !currentTag) return;
+    if (!missedCloudBackfillRef.current) return;
+    missedCloudBackfillRef.current = false;
+    const tag = currentTag;
+    addTrackedPlayer(tag, player.name).catch((e) =>
+      console.error('Failed to save tracked player:', e),
+    );
+    persistPlayerSnapshot(player, tag);
+    if (battles.length > 0) {
+      persistBattles(tag, battles);
+    }
+  }, [authLoading, user, player, currentTag, battles, persistPlayerSnapshot, persistBattles]);
 
   return (
     <div className="min-h-dvh bg-background">
