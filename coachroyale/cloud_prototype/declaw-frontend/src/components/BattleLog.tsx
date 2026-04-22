@@ -3,6 +3,7 @@ import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
 import { Clock } from 'lucide-react';
 import type { Battle } from '@/lib/api';
+import { resolvePlayerSide, battleResult } from '@/lib/battles';
 
 function timeAgo(battleTime: string): string {
   // Clash Royale API format: "20240101T120000.000Z"
@@ -27,22 +28,16 @@ interface BattleCardProps {
 }
 
 function BattleCard({ battle, playerTag }: BattleCardProps) {
-  const normalizedPlayerTag = playerTag.toUpperCase().replace(/^#/, '');
-  const isOnTeam = battle.team.some(
-    (p) => p.tag.toUpperCase().replace(/^#/, '') === normalizedPlayerTag
-  );
-  const teamData = isOnTeam ? battle.team : battle.opponent;
-  const opponentData = isOnTeam ? battle.opponent : battle.team;
+  const sides = resolvePlayerSide(battle, playerTag);
+  if (!sides) return null;
+  const { player, opponent } = sides;
 
-  const player = teamData[0];
-  const opponent = opponentData[0];
-
-  if (!player || !opponent) return null;
+  const result = battleResult(sides);
+  const isVictory = result === 'victory';
+  const isDraw = result === 'draw';
 
   const playerCrowns = player.crowns;
   const opponentCrowns = opponent.crowns;
-  const isVictory = playerCrowns > opponentCrowns;
-  const isDraw = playerCrowns === opponentCrowns;
 
   const trophyChange = player.trophyChange;
 
