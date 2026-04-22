@@ -1,0 +1,154 @@
+name: CI
+
+on:
+  push:
+    branches: [main, dashboard, clawdad-fixes]
+  pull_request:
+    branches: [main, dashboard]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# pull-requests: read — required by dorny/paths-filter on pull_request
+# events (it lists PR files via the GitHub API). Without it, the job fails
+# with "Resource not accessible by integration".
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  # ────────────────────────────────────────────────────────────────
+  # Detect which paths changed so each job only runs when relevant.
+  # ────────────────────────────────────────────────────────────────
+  changes:
+    name: Detect changed paths
+    runs-on: ubuntu-latest
+    outputs:
+      frontend: ${{ steps.filter.outputs.frontend }}
+      backend: ${{ steps.filter.outputs.backend }}
+      worker: ${{ steps.filter.outputs.worker }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: filter
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            frontend:
+              - 'coachroyale/cloud_prototype/declaw-frontend/**'
+              - '.github/workflows/ci.yml'
+            backend:
+              - 'coachroyale/cloud_prototype/declaw-backend/**'
+              - '.github/workflows/ci.yml'
+            worker:
+              - 'coachroyale/cloud_prototype/declaw-ai-worker/**'
+              - '.github/workflows/ci.yml'
+
+  # ────────────────────────────────────────────────────────────────
+  # Frontend: Vite + React 19 + Tailwind 4.
+  # ────────────────────────────────────────────────────────────────
+  frontend:
+    name: Frontend (lint / test / build)
+    needs: changes
+    if: ${{ needs.changes.outputs.frontend == 'true' }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: coachroyale/cloud_prototype/declaw-frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: coachroyale/cloud_prototype/declaw-frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test -- --run
+      - run: npm run build
+        env:
+          VITE_SUPABASE_URL: https://ci.example.supabase.co
+          VITE_SUPABASE_ANON_KEY: ci-placeholder-anon-key
+
+  # ────────────────────────────────────────────────────────────────
+  # Backend: Flask API.
+  # ────────────────────────────────────────────────────────────────
+  backend:
+    name: Backend (ruff / pytest)
+    needs: changes
+    if: ${{ needs.changes.outputs.backend == 'true' }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: coachroyale/cloud_prototype/declaw-backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+          cache-dependency-path: coachroyale/cloud_prototype/declaw-backend/requirements.txt
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install ruff
+      - name: Lint (ruff)
+        run: ruff check .
+      - name: Format check (ruff)
+        run: ruff format --check .
+      - name: Unit tests
+        run: pytest -q
+        env:
+          CLASH_API_KEY: ci-placeholder
+          ANTHROPIC_API_KEY: ci-placeholder
+          LEMONSQUEEZY_API_KEY: ci-placeholder
+          LEMONSQUEEZY_WEBHOOK_SECRET: ci-placeholder
+
+  # ────────────────────────────────────────────────────────────────
+  # Cloudflare Worker (declaw-ai-worker).
+  # ────────────────────────────────────────────────────────────────
+  worker:
+    name: Worker (wrangler dry-run)
+    needs: changes
+    if: ${{ needs.changes.outputs.worker == 'true' }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: coachroyale/cloud_prototype/declaw-ai-worker
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: coachroyale/cloud_prototype/declaw-ai-worker/package-lock.json
+      - run: npm ci
+      - name: Wrangler dry-run deploy
+        run: npx wrangler deploy --dry-run --outdir=dist
+        env:
+          CLOUDFLARE_API_TOKEN: dry-run-placeholder
+
+  # ────────────────────────────────────────────────────────────────
+  # Aggregate gate: all selected jobs must pass.
+  # ────────────────────────────────────────────────────────────────
+  ci:
+    name: CI
+    needs: [changes, frontend, backend, worker]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify required jobs succeeded (or were skipped)
+        run: |
+          set -e
+          for result in \
+            "${{ needs.changes.result }}" \
+            "${{ needs.frontend.result }}" \
+            "${{ needs.backend.result }}" \
+            "${{ needs.worker.result }}"; do
+            if [ "$result" = "failure" ] || [ "$result" = "cancelled" ]; then
+              echo "A required job failed or was cancelled: $result"
+              exit 1
+            fi
+          done
+          echo "All selected jobs succeeded or were skipped."

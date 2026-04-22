@@ -32,12 +32,18 @@ node_modules/
 .next/
 dist/
 .env.local
+coverage/
+*.tsbuildinfo
+.vite/
+
+# Cloudflare Wrangler
+.wrangler/
+.dev.vars
 
 # AWS CDK
 cdk.out/
 .env*
 prototype/backend/clashcoach_dev.db
-=
 
 # Pipeline data outputs (not source)
 prototype/backend/ingested_transcripts.json
@@ -45,3 +51,14 @@ prototype/backend/ingested_transcripts.json
 *_cr_summary.txt
 test_qwenvl.py
 test_sonnet_transcript.py
+
+# Beads / Dolt files (added by bd init)
+.dolt/
+*.db
+.beads-credential-key
+
+# bd (beads): track exported issues + config in this repo; the
+# directory has its own .gitignore to keep Dolt data, locks, and
+# runtime files out of git. Negate the global gitignore that hides
+# .beads/ everywhere on this machine.
+!.beads/

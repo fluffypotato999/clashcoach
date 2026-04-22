@@ -15,6 +15,7 @@ import {
 } from '@/components/LoadingState';
 import { fetchPlayer, fetchBattleLog } from '@/lib/api';
 import type { PlayerData, Battle } from '@/lib/api';
+import { resolvePlayerSide, battleResult } from '@/lib/battles';
 import { useAuth } from '@/hooks/useAuth';
 import { addTrackedPlayer, savePlayerSnapshot, saveBattles } from '@/lib/database';
 import { Crown, BarChart3, Swords, Brain, RefreshCw } from 'lucide-react';
@@ -63,27 +64,28 @@ function App() {
     }
   }, []);
 
-  // Auto-save battles to Supabase
+  // Auto-save battles to Supabase. Uses the shared resolvePlayerSide
+  // helper so 2v2 / friendly / bot battles (where the queried player
+  // can land in battle.opponent[]) persist with the correct
+  // result/crowns/trophy_change from the player's POV — see cr-4tk.
   const persistBattles = useCallback(async (tag: string, battleData: Battle[]) => {
     try {
-      const records = battleData.map(b => {
-        const teamPlayer = b.team[0];
-        const opponent = b.opponent[0];
-        let result: 'victory' | 'defeat' | 'draw' = 'draw';
-        if (teamPlayer.crowns > opponent.crowns) result = 'victory';
-        else if (teamPlayer.crowns < opponent.crowns) result = 'defeat';
-        return {
+      const records = battleData.flatMap(b => {
+        const sides = resolvePlayerSide(b, tag);
+        if (!sides) return [];
+        const { player, opponent } = sides;
+        return [{
           battle_time: b.battleTime,
           battle_type: b.type,
           game_mode: b.gameMode?.name ?? '',
-          result,
-          crowns_earned: teamPlayer.crowns,
+          result: battleResult(sides),
+          crowns_earned: player.crowns,
           crowns_lost: opponent.crowns,
-          trophy_change: teamPlayer.trophyChange ?? 0,
+          trophy_change: player.trophyChange ?? 0,
           opponent_name: opponent.name,
-          deck: teamPlayer.cards as unknown[],
+          deck: player.cards as unknown[],
           opponent_deck: opponent.cards as unknown[],
-        };
+        }];
       });
       await saveBattles(tag, records);
     } catch (e) {

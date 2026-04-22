@@ -13,7 +13,7 @@ repos:
     hooks:
       - id: bandit
         args: [-c, pyproject.toml]
-        files: ^prototype/backend/
+        files: ^(prototype/backend/|coachroyale/cloud_prototype/declaw-backend/)
 
   # ── General hygiene ──────────────────────────────────────────────────────────
   - repo: https://github.com/pre-commit/pre-commit-hooks
@@ -29,4 +29,25 @@ repos:
         args: [--maxkb=500]
       - id: detect-private-key            # blocks accidental key commits
       - id: no-commit-to-branch
-        args: [--branch, main]            # enforce branching — no direct main commits
+        args: [--branch, main, --branch, dashboard]  # no direct commits to deploy branches
+
+  # ── Frontend + Worker: local lint hooks (staged files only) ────────────────
+  - repo: local
+    hooks:
+      - id: frontend-eslint
+        name: eslint (declaw-frontend)
+        language: system
+        entry: bash -c 'cd coachroyale/cloud_prototype/declaw-frontend && npx --no-install eslint --max-warnings=0 "$@"' --
+        files: ^coachroyale/cloud_prototype/declaw-frontend/.*\.(ts|tsx|js|jsx)$
+        pass_filenames: true
+        require_serial: true
+        stages: [pre-commit]
+
+      - id: worker-eslint
+        name: eslint (declaw-ai-worker)
+        language: system
+        entry: bash -c 'cd coachroyale/cloud_prototype/declaw-ai-worker && ([ -f node_modules/.bin/eslint ] && npx --no-install eslint --max-warnings=0 "$@" || true)' --
+        files: ^coachroyale/cloud_prototype/declaw-ai-worker/.*\.(js|ts)$
+        pass_filenames: true
+        require_serial: true
+        stages: [pre-commit]
