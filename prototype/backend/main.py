@@ -58,6 +58,8 @@ app = FastAPI(title="ClashCoach AI API", version="0.4.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
+        "https://coachroyale.gg",
+        "https://www.coachroyale.gg",
         "https://declaw-fi.pages.dev",
         "https://app.declaw.fi",
         "http://localhost:8000",
