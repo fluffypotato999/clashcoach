@@ -20,6 +20,7 @@ import { PlayerAnalyticsPanel } from '@/components/PlayerAnalytics';
 import { CoachChat } from '@/components/CoachChat';
 import { UpgradeCard } from '@/components/UpgradeButton';
 import { ModelConfigPanel } from '@/components/ModelConfigPanel';
+import { MarkdownSafe } from '@/components/MarkdownSafe';
 import { getModelConfig } from '@/lib/modelConfig';
 
 interface AnalysisPanelProps {
@@ -49,17 +50,6 @@ const quickOptions: { type: QuickType; label: string; icon: typeof Zap; prompt: 
     prompt: 'Summarize the player\'s recent battle performance and trends.',
   },
 ];
-
-function renderMarkdown(text: string): string {
-  return text
-    .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
-    .replace(/\*(.*?)\*/g, '<em>$1</em>')
-    .replace(/^### (.*$)/gm, '<h3 class="text-base font-bold text-foreground mt-4 mb-1">$1</h3>')
-    .replace(/^## (.*$)/gm, '<h2 class="text-lg font-bold text-foreground mt-4 mb-2">$1</h2>')
-    .replace(/^- (.*$)/gm, '<li class="ml-4 list-disc text-sm">$1</li>')
-    .replace(/\n\n/g, '<br/><br/>')
-    .replace(/\n/g, '<br/>');
-}
 
 const FREE_QUICK_LIMIT = 5;
 const FREE_DEEP_LIMIT = 1;
@@ -428,10 +418,7 @@ export function AnalysisPanel({ player, battles = [] }: AnalysisPanelProps) {
                 </span>
               </div>
             )}
-            <div
-              className="text-sm text-foreground/90 leading-relaxed prose-sm"
-              dangerouslySetInnerHTML={{ __html: renderMarkdown(result) }}
-            />
+            <MarkdownSafe>{result}</MarkdownSafe>
           </CardContent>
         </Card>
       )}
