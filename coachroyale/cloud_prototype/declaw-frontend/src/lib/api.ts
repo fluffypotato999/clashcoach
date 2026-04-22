@@ -53,7 +53,7 @@ export interface Battle {
   battleTime: string;
   isLadderTournament: boolean;
   arena: { id: number; name: string };
-  gameMode: { id: number; name: string };
+  gameMode: { id: number; name: string } | null;
   deckSelection: string;
   team: BattleParticipant[];
   opponent: BattleParticipant[];
