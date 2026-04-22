@@ -1,12 +1,11 @@
-const isLocalDev = typeof window !== 'undefined' &&
+const isLocalDev =
+  typeof window !== 'undefined' &&
   (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
 
-const API_BASE = isLocalDev
-  ? 'http://localhost:8001/api'
-  : 'https://api.declaw.fi/api';
+const API_BASE = isLocalDev ? 'http://localhost:8001/api' : 'https://api.declaw.fi/api';
 
 const AI_WORKER_URL = isLocalDev
-  ? 'http://localhost:8001/api/analyze'  // Fallback to backend in local dev
+  ? 'http://localhost:8001/api/analyze' // Fallback to backend in local dev
   : 'https://declaw-ai.siddharth-denduluri.workers.dev';
 
 export interface PlayerData {
@@ -116,7 +115,7 @@ export async function fetchDeepAnalysis(tag: string): Promise<{ analysis: string
 
 export async function fetchExperimentalDeepAnalysis(
   playerData: Record<string, unknown>,
-  battles: Record<string, unknown>[]
+  battles: Record<string, unknown>[],
 ): Promise<AIResponse> {
   const prompt = `Provide a detailed strategic coaching analysis for this Clash Royale player.
 Include: performance assessment, deck analysis, matchup insights, tilt assessment, and one priority action item.
@@ -138,7 +137,7 @@ Be specific with card names and trophy ranges.`;
 export async function fetchQuickAnalysis(
   prompt: string,
   playerData: Record<string, unknown>,
-  type: 'quick_stats' | 'deck_tips' | 'battle_summary'
+  type: 'quick_stats' | 'deck_tips' | 'battle_summary',
 ): Promise<AIResponse> {
   const res = await fetch(AI_WORKER_URL, {
     method: 'POST',
@@ -255,7 +254,10 @@ export async function fetchPlayerAnalytics(tag: string): Promise<{ player_state:
   return res.json();
 }
 
-export async function fetchWeeklyPlan(tag: string, forceRegenerate = false): Promise<{ plan: WeeklyPlan; from_cache: boolean }> {
+export async function fetchWeeklyPlan(
+  tag: string,
+  forceRegenerate = false,
+): Promise<{ plan: WeeklyPlan; from_cache: boolean }> {
   const url = `${API_BASE}/coach/weekly-plan/${encodeTag(tag)}${forceRegenerate ? '?force_regenerate=true' : ''}`;
   const res = await fetch(url, { method: 'POST' });
   if (!res.ok) throw new Error(`Weekly plan failed (${res.status})`);
@@ -303,7 +305,7 @@ const CUSTOM_MODEL_SYSTEM_PROMPT =
 export async function fetchCustomModelAnalysis(
   config: { baseUrl: string; apiKey: string; model: string },
   playerData: Record<string, unknown>,
-  battles: Record<string, unknown>[]
+  battles: Record<string, unknown>[],
 ): Promise<string> {
   const userPrompt =
     `Analyze this Clash Royale player and provide a coaching report.\n\n` +
@@ -341,7 +343,10 @@ export async function fetchCustomModelAnalysis(
 }
 
 // Payment API functions
-export async function createCheckout(userEmail: string, userId: string): Promise<{ checkout_url: string }> {
+export async function createCheckout(
+  userEmail: string,
+  userId: string,
+): Promise<{ checkout_url: string }> {
   const res = await fetch(`${API_BASE}/payments/checkout`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

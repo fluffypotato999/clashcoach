@@ -91,37 +91,58 @@ export interface AnalysisRecord {
 
 // Profile functions
 export async function getProfile() {
-  const { data: { user } } = await supabase.auth.getUser();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
   if (!user) return null;
   const { data } = await supabase.from('profiles').select('*').eq('id', user.id).single();
   return data as Profile | null;
 }
 
 export async function updateProfile(updates: Partial<Profile>) {
-  const { data: { user } } = await supabase.auth.getUser();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
   if (!user) throw new Error('Not authenticated');
-  const { data, error } = await supabase.from('profiles').update(updates).eq('id', user.id).select().single();
+  const { data, error } = await supabase
+    .from('profiles')
+    .update(updates)
+    .eq('id', user.id)
+    .select()
+    .single();
   if (error) throw error;
   return data as Profile;
 }
 
 // Tracked Players
 export async function getTrackedPlayers() {
-  const { data, error } = await supabase.from('tracked_players').select('*').order('added_at', { ascending: false });
+  const { data, error } = await supabase
+    .from('tracked_players')
+    .select('*')
+    .order('added_at', { ascending: false });
   if (error) throw error;
   return data as TrackedPlayer[];
 }
 
 export async function addTrackedPlayer(playerTag: string, playerName: string, isPrimary = false) {
-  const { data: { user } } = await supabase.auth.getUser();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
   if (!user) throw new Error('Not authenticated');
-  const { data, error } = await supabase.from('tracked_players').upsert({
-    user_id: user.id,
-    player_tag: playerTag,
-    player_name: playerName,
-    is_primary: isPrimary,
-    last_synced_at: new Date().toISOString(),
-  }, { onConflict: 'user_id,player_tag' }).select().single();
+  const { data, error } = await supabase
+    .from('tracked_players')
+    .upsert(
+      {
+        user_id: user.id,
+        player_tag: playerTag,
+        player_name: playerName,
+        is_primary: isPrimary,
+        last_synced_at: new Date().toISOString(),
+      },
+      { onConflict: 'user_id,player_tag' },
+    )
+    .select()
+    .single();
   if (error) throw error;
   return data as TrackedPlayer;
 }
@@ -132,15 +153,27 @@ export async function removeTrackedPlayer(id: string) {
 }
 
 // Player Snapshots
-export async function savePlayerSnapshot(playerTag: string, stats: Omit<PlayerSnapshot, 'id' | 'player_tag' | 'snapshot_date'>) {
-  const { data: { user } } = await supabase.auth.getUser();
+export async function savePlayerSnapshot(
+  playerTag: string,
+  stats: Omit<PlayerSnapshot, 'id' | 'player_tag' | 'snapshot_date'>,
+) {
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
   if (!user) throw new Error('Not authenticated');
-  const { data, error } = await supabase.from('player_snapshots').upsert({
-    user_id: user.id,
-    player_tag: playerTag,
-    snapshot_date: new Date().toISOString().split('T')[0],
-    ...stats,
-  }, { onConflict: 'user_id,player_tag,snapshot_date' }).select().single();
+  const { data, error } = await supabase
+    .from('player_snapshots')
+    .upsert(
+      {
+        user_id: user.id,
+        player_tag: playerTag,
+        snapshot_date: new Date().toISOString().split('T')[0],
+        ...stats,
+      },
+      { onConflict: 'user_id,player_tag,snapshot_date' },
+    )
+    .select()
+    .single();
   if (error) throw error;
   return data;
 }
@@ -148,7 +181,8 @@ export async function savePlayerSnapshot(playerTag: string, stats: Omit<PlayerSn
 export async function getPlayerSnapshots(playerTag: string, days = 30) {
   const since = new Date();
   since.setDate(since.getDate() - days);
-  const { data, error } = await supabase.from('player_snapshots')
+  const { data, error } = await supabase
+    .from('player_snapshots')
     .select('*')
     .eq('player_tag', playerTag)
     .gte('snapshot_date', since.toISOString().split('T')[0])
@@ -158,16 +192,24 @@ export async function getPlayerSnapshots(playerTag: string, days = 30) {
 }
 
 // Battles
-export async function saveBattles(playerTag: string, battles: Omit<BattleRecord, 'id' | 'player_tag'>[]) {
-  const { data: { user } } = await supabase.auth.getUser();
+export async function saveBattles(
+  playerTag: string,
+  battles: Omit<BattleRecord, 'id' | 'player_tag'>[],
+) {
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
   if (!user) throw new Error('Not authenticated');
-  const records = battles.map(b => ({ ...b, user_id: user.id, player_tag: playerTag }));
-  const { error } = await supabase.from('battles').upsert(records, { onConflict: 'user_id,player_tag,battle_time' });
+  const records = battles.map((b) => ({ ...b, user_id: user.id, player_tag: playerTag }));
+  const { error } = await supabase
+    .from('battles')
+    .upsert(records, { onConflict: 'user_id,player_tag,battle_time' });
   if (error) throw error;
 }
 
 export async function getBattleHistory(playerTag: string, limit = 100) {
-  const { data, error } = await supabase.from('battles')
+  const { data, error } = await supabase
+    .from('battles')
     .select('*')
     .eq('player_tag', playerTag)
     .order('battle_time', { ascending: false })
@@ -178,15 +220,30 @@ export async function getBattleHistory(playerTag: string, limit = 100) {
 
 // Favorite Decks
 export async function getFavoriteDecks() {
-  const { data, error } = await supabase.from('favorite_decks').select('*').order('created_at', { ascending: false });
+  const { data, error } = await supabase
+    .from('favorite_decks')
+    .select('*')
+    .order('created_at', { ascending: false });
   if (error) throw error;
   return data as FavoriteDeck[];
 }
 
-export async function saveFavoriteDeck(deck: { name?: string; cards: unknown[]; avg_elixir_cost: number; source?: string; notes?: string }) {
-  const { data: { user } } = await supabase.auth.getUser();
+export async function saveFavoriteDeck(deck: {
+  name?: string;
+  cards: unknown[];
+  avg_elixir_cost: number;
+  source?: string;
+  notes?: string;
+}) {
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
   if (!user) throw new Error('Not authenticated');
-  const { data, error } = await supabase.from('favorite_decks').insert({ ...deck, user_id: user.id }).select().single();
+  const { data, error } = await supabase
+    .from('favorite_decks')
+    .insert({ ...deck, user_id: user.id })
+    .select()
+    .single();
   if (error) throw error;
   return data as FavoriteDeck;
 }
@@ -198,7 +255,8 @@ export async function removeFavoriteDeck(id: string) {
 
 // Deck Stats
 export async function getDeckStats(playerTag: string) {
-  const { data, error } = await supabase.from('deck_stats')
+  const { data, error } = await supabase
+    .from('deck_stats')
     .select('*')
     .eq('player_tag', playerTag)
     .order('last_used_at', { ascending: false });
@@ -207,16 +265,32 @@ export async function getDeckStats(playerTag: string) {
 }
 
 // Analysis History
-export async function saveAnalysis(record: { player_tag: string; analysis_type: string; prompt?: string; result: string; model?: string }) {
-  const { data: { user } } = await supabase.auth.getUser();
+export async function saveAnalysis(record: {
+  player_tag: string;
+  analysis_type: string;
+  prompt?: string;
+  result: string;
+  model?: string;
+}) {
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
   if (!user) throw new Error('Not authenticated');
-  const { data, error } = await supabase.from('analysis_history').insert({ ...record, user_id: user.id }).select().single();
+  const { data, error } = await supabase
+    .from('analysis_history')
+    .insert({ ...record, user_id: user.id })
+    .select()
+    .single();
   if (error) throw error;
   return data as AnalysisRecord;
 }
 
 export async function getAnalysisHistory(playerTag?: string, limit = 20) {
-  let query = supabase.from('analysis_history').select('*').order('created_at', { ascending: false }).limit(limit);
+  let query = supabase
+    .from('analysis_history')
+    .select('*')
+    .order('created_at', { ascending: false })
+    .limit(limit);
   if (playerTag) query = query.eq('player_tag', playerTag);
   const { data, error } = await query;
   if (error) throw error;

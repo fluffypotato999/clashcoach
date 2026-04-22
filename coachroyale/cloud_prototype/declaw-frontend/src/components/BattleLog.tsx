@@ -9,7 +9,7 @@ function timeAgo(battleTime: string): string {
   // Clash Royale API format: "20240101T120000.000Z"
   const cleaned = battleTime.replace(
     /(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})/,
-    '$1-$2-$3T$4:$5:$6'
+    '$1-$2-$3T$4:$5:$6',
   );
   const date = new Date(cleaned);
   const now = new Date();
@@ -42,11 +42,7 @@ function BattleCard({ battle, playerTag }: BattleCardProps) {
   const trophyChange = player.trophyChange;
 
   const resultLabel = isDraw ? 'Draw' : isVictory ? 'Victory' : 'Defeat';
-  const resultColor = isDraw
-    ? 'text-muted-foreground'
-    : isVictory
-      ? 'text-victory'
-      : 'text-defeat';
+  const resultColor = isDraw ? 'text-muted-foreground' : isVictory ? 'text-victory' : 'text-defeat';
   const resultBg = isDraw
     ? 'bg-muted/50'
     : isVictory
@@ -58,9 +54,7 @@ function BattleCard({ battle, playerTag }: BattleCardProps) {
       <CardContent className="p-3 sm:p-4">
         <div className="flex items-center justify-between mb-2">
           <div className="flex items-center gap-2">
-            <span className={`text-sm font-bold ${resultColor}`}>
-              {resultLabel}
-            </span>
+            <span className={`text-sm font-bold ${resultColor}`}>{resultLabel}</span>
             <span className="text-lg font-bold text-foreground">
               {playerCrowns} - {opponentCrowns}
             </span>
@@ -69,11 +63,10 @@ function BattleCard({ battle, playerTag }: BattleCardProps) {
             {trophyChange != null && trophyChange !== 0 && (
               <Badge
                 variant="secondary"
-                className={`text-xs font-mono ${
-                  trophyChange > 0 ? 'text-victory' : 'text-defeat'
-                }`}
+                className={`text-xs font-mono ${trophyChange > 0 ? 'text-victory' : 'text-defeat'}`}
               >
-                {trophyChange > 0 ? '+' : ''}{trophyChange}
+                {trophyChange > 0 ? '+' : ''}
+                {trophyChange}
               </Badge>
             )}
             <div className="flex items-center gap-1 text-xs text-muted-foreground">
@@ -122,11 +115,7 @@ interface BattleLogProps {
 
 export function BattleLog({ battles, playerTag }: BattleLogProps) {
   if (battles.length === 0) {
-    return (
-      <div className="text-center py-12 text-muted-foreground">
-        No recent battles found.
-      </div>
-    );
+    return <div className="text-center py-12 text-muted-foreground">No recent battles found.</div>;
   }
 
   return (

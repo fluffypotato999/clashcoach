@@ -134,9 +134,7 @@ export function WeeklyPlanPanel({ playerTag }: WeeklyPlanProps) {
               <h3 className="text-sm font-semibold text-foreground">Weekly Plan</h3>
             </div>
             <div className="flex items-center gap-2">
-              {fromCache && (
-                <span className="text-[10px] text-muted-foreground">cached</span>
-              )}
+              {fromCache && <span className="text-[10px] text-muted-foreground">cached</span>}
               <Button
                 variant="ghost"
                 size="sm"
@@ -149,9 +147,7 @@ export function WeeklyPlanPanel({ playerTag }: WeeklyPlanProps) {
             </div>
           </div>
           <VerdictBadge verdict={plan.performance_verdict} />
-          <p className="text-sm text-foreground/80 mt-3 leading-relaxed">
-            {plan.coaching_summary}
-          </p>
+          <p className="text-sm text-foreground/80 mt-3 leading-relaxed">{plan.coaching_summary}</p>
         </CardContent>
       </Card>
 
@@ -168,9 +164,7 @@ export function WeeklyPlanPanel({ playerTag }: WeeklyPlanProps) {
               <h4 className="text-base font-bold text-foreground mb-1">
                 {plan.top_priority.title}
               </h4>
-              <p className="text-sm text-foreground/80 mb-2">
-                {plan.top_priority.description}
-              </p>
+              <p className="text-sm text-foreground/80 mb-2">{plan.top_priority.description}</p>
               <p className="text-xs text-muted-foreground italic">
                 Evidence: {plan.top_priority.evidence}
               </p>
@@ -284,9 +278,7 @@ export function WeeklyPlanPanel({ playerTag }: WeeklyPlanProps) {
                 <h4 className="text-base font-bold text-foreground mb-1">
                   {plan.top_priority.title}
                 </h4>
-                <p className="text-sm text-foreground/80 mb-2">
-                  {plan.top_priority.description}
-                </p>
+                <p className="text-sm text-foreground/80 mb-2">{plan.top_priority.description}</p>
               </CardContent>
             </Card>
 

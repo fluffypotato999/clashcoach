@@ -35,19 +35,20 @@ const quickOptions: { type: QuickType; label: string; icon: typeof Zap; prompt: 
     type: 'quick_stats',
     label: 'Quick Stats',
     icon: BarChart3,
-    prompt: 'Analyze this player\'s key statistics and highlight notable achievements or areas for improvement.',
+    prompt:
+      "Analyze this player's key statistics and highlight notable achievements or areas for improvement.",
   },
   {
     type: 'deck_tips',
     label: 'Deck Tips',
     icon: Swords,
-    prompt: 'Analyze the player\'s current deck and suggest improvements or strategies.',
+    prompt: "Analyze the player's current deck and suggest improvements or strategies.",
   },
   {
     type: 'battle_summary',
     label: 'Battle Summary',
     icon: MessageSquare,
-    prompt: 'Summarize the player\'s recent battle performance and trends.',
+    prompt: "Summarize the player's recent battle performance and trends.",
   },
 ];
 
@@ -73,8 +74,12 @@ export function AnalysisPanel({ player, battles = [] }: AnalysisPanelProps) {
   const quickLimit = isPro ? limits.quick_analysis : FREE_QUICK_LIMIT;
   const deepLimit = isPro ? limits.deep_analysis : FREE_DEEP_LIMIT;
 
-  const [quickRemaining, setQuickRemaining] = useState(() => getRemainingUses('quick_analysis', FREE_QUICK_LIMIT));
-  const [deepRemaining, setDeepRemaining] = useState(() => getRemainingUses('deep_analysis', FREE_DEEP_LIMIT));
+  const [quickRemaining, setQuickRemaining] = useState(() =>
+    getRemainingUses('quick_analysis', FREE_QUICK_LIMIT),
+  );
+  const [deepRemaining, setDeepRemaining] = useState(() =>
+    getRemainingUses('deep_analysis', FREE_DEEP_LIMIT),
+  );
 
   async function handleSync() {
     setSyncing(true);
@@ -89,7 +94,7 @@ export function AnalysisPanel({ player, battles = [] }: AnalysisPanelProps) {
     }
   }
 
-  async function handleQuickAnalysis(option: typeof quickOptions[0]) {
+  async function handleQuickAnalysis(option: (typeof quickOptions)[0]) {
     if (!isPro && !canUse('quick_analysis', quickLimit)) {
       setError('Daily limit reached. Resets at midnight.');
       return;
@@ -104,7 +109,7 @@ export function AnalysisPanel({ player, battles = [] }: AnalysisPanelProps) {
       const data = await fetchQuickAnalysis(
         option.prompt,
         player as unknown as Record<string, unknown>,
-        option.type
+        option.type,
       );
       const response = data.result.response;
       setResult(response);
@@ -123,7 +128,7 @@ export function AnalysisPanel({ player, battles = [] }: AnalysisPanelProps) {
           prompt: option.prompt,
           result: response,
           model: 'quick',
-        }).catch(e => console.error('Failed to save analysis:', e));
+        }).catch((e) => console.error('Failed to save analysis:', e));
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Quick analysis failed');
@@ -145,7 +150,7 @@ export function AnalysisPanel({ player, battles = [] }: AnalysisPanelProps) {
     try {
       const data = await fetchExperimentalDeepAnalysis(
         player as unknown as Record<string, unknown>,
-        battles as unknown as Record<string, unknown>[]
+        battles as unknown as Record<string, unknown>[],
       );
       const analysis = data.result.response;
       setResult(analysis);
@@ -161,7 +166,7 @@ export function AnalysisPanel({ player, battles = [] }: AnalysisPanelProps) {
           analysis_type: 'deep_analysis',
           result: analysis,
           model: 'qwen-experimental',
-        }).catch(e => console.error('Failed to save analysis:', e));
+        }).catch((e) => console.error('Failed to save analysis:', e));
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Experimental deep analysis failed');
@@ -186,7 +191,7 @@ export function AnalysisPanel({ player, battles = [] }: AnalysisPanelProps) {
           analysis_type: 'deep_analysis',
           result: data.analysis,
           model: 'claude-pro',
-        }).catch(e => console.error('Failed to save analysis:', e));
+        }).catch((e) => console.error('Failed to save analysis:', e));
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Deep analysis failed');
@@ -206,7 +211,7 @@ export function AnalysisPanel({ player, battles = [] }: AnalysisPanelProps) {
       const text = await fetchCustomModelAnalysis(
         customConfig,
         player as unknown as Record<string, unknown>,
-        battles as unknown as Record<string, unknown>[]
+        battles as unknown as Record<string, unknown>[],
       );
       setResult(text);
 
@@ -216,7 +221,7 @@ export function AnalysisPanel({ player, battles = [] }: AnalysisPanelProps) {
           analysis_type: 'deep_analysis',
           result: text,
           model: customConfig.model,
-        }).catch(e => console.error('Failed to save analysis:', e));
+        }).catch((e) => console.error('Failed to save analysis:', e));
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Custom model analysis failed');
@@ -251,9 +256,7 @@ export function AnalysisPanel({ player, battles = [] }: AnalysisPanelProps) {
               {syncing ? 'Syncing...' : 'Sync'}
             </Button>
           </div>
-          {syncResult && (
-            <p className="text-xs text-muted-foreground mt-2">{syncResult}</p>
-          )}
+          {syncResult && <p className="text-xs text-muted-foreground mt-2">{syncResult}</p>}
         </CardContent>
       </Card>
 
@@ -275,9 +278,7 @@ export function AnalysisPanel({ player, battles = [] }: AnalysisPanelProps) {
                   key={option.type}
                   variant="secondary"
                   className={`h-auto py-3 px-2 flex flex-col items-center gap-1.5 text-xs ${
-                    activeType === option.type && loading
-                      ? 'ring-2 ring-primary/50'
-                      : ''
+                    activeType === option.type && loading ? 'ring-2 ring-primary/50' : ''
                   }`}
                   onClick={() => handleQuickAnalysis(option)}
                   disabled={loading || (!isPro && quickRemaining <= 0)}
@@ -308,7 +309,9 @@ export function AnalysisPanel({ player, battles = [] }: AnalysisPanelProps) {
               disabled={loading}
             >
               <Brain className="h-5 w-5 mr-2" />
-              {loading && activeType === 'pro_deep' ? 'Analyzing...' : 'Run Deep Analysis (Claude AI)'}
+              {loading && activeType === 'pro_deep'
+                ? 'Analyzing...'
+                : 'Run Deep Analysis (Claude AI)'}
             </Button>
             <p className="text-xs text-muted-foreground mt-2">
               Powered by Claude AI &mdash; Unlimited with Pro
@@ -346,7 +349,8 @@ export function AnalysisPanel({ player, battles = [] }: AnalysisPanelProps) {
                 : 'Run Deep Analysis (Beta)'}
           </Button>
           <p className="text-xs text-muted-foreground mt-2">
-            Powered by backend AI worker &mdash; {isPro ? 'unlimited' : `${deepRemaining}/${deepLimit} remaining today`}
+            Powered by backend AI worker &mdash;{' '}
+            {isPro ? 'unlimited' : `${deepRemaining}/${deepLimit} remaining today`}
           </p>
         </CardContent>
       </Card>
@@ -370,7 +374,9 @@ export function AnalysisPanel({ player, battles = [] }: AnalysisPanelProps) {
               disabled={loading}
             >
               <Brain className="h-5 w-5 mr-2" />
-              {loading && activeType === 'custom' ? 'Analyzing...' : `Run with ${customConfig.model}`}
+              {loading && activeType === 'custom'
+                ? 'Analyzing...'
+                : `Run with ${customConfig.model}`}
             </Button>
             <p className="text-xs text-muted-foreground mt-2">
               Calls your endpoint directly from the browser.
@@ -396,15 +402,15 @@ export function AnalysisPanel({ player, battles = [] }: AnalysisPanelProps) {
       {/* Error */}
       {error && (
         <Card className="glass-card border-destructive/50">
-          <CardContent className="p-4 text-sm text-destructive">
-            {error}
-          </CardContent>
+          <CardContent className="p-4 text-sm text-destructive">{error}</CardContent>
         </Card>
       )}
 
       {/* Result */}
       {result && !loading && (
-        <Card className={`glass-card ${isExperimental ? 'border-amber-500/20' : 'border-primary/20'}`}>
+        <Card
+          className={`glass-card ${isExperimental ? 'border-amber-500/20' : 'border-primary/20'}`}
+        >
           <CardContent className="p-4">
             {isExperimental && (
               <div className="flex items-center gap-1.5 mb-3">

@@ -62,9 +62,7 @@ export function SearchBar({ onSearch, isLoading, initialTag = '' }: SearchBarPro
           )}
         </Button>
       </div>
-      {error && (
-        <p className="text-destructive text-sm mt-2 text-left">{error}</p>
-      )}
+      {error && <p className="text-destructive text-sm mt-2 text-left">{error}</p>}
     </form>
   );
 }

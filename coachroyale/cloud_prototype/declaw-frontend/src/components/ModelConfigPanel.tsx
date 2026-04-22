@@ -42,7 +42,11 @@ export function ModelConfigPanel({ onConfigChange }: ModelConfigPanelProps) {
   }
 
   function handleSave(): void {
-    const config: ModelConfig = { baseUrl: baseUrl.trim(), apiKey: apiKey.trim(), model: model.trim() };
+    const config: ModelConfig = {
+      baseUrl: baseUrl.trim(),
+      apiKey: apiKey.trim(),
+      model: model.trim(),
+    };
     saveModelConfig(config);
     setSaved(true);
     onConfigChange();
@@ -126,7 +130,10 @@ export function ModelConfigPanel({ onConfigChange }: ModelConfigPanelProps) {
                 type="url"
                 placeholder="http://localhost:11434/v1"
                 value={baseUrl}
-                onChange={(e) => { setBaseUrl(e.target.value); setSaved(false); }}
+                onChange={(e) => {
+                  setBaseUrl(e.target.value);
+                  setSaved(false);
+                }}
                 className="h-9 text-sm"
               />
             </div>
@@ -140,7 +147,10 @@ export function ModelConfigPanel({ onConfigChange }: ModelConfigPanelProps) {
                 type="text"
                 placeholder="qwen2.5:14b"
                 value={model}
-                onChange={(e) => { setModel(e.target.value); setSaved(false); }}
+                onChange={(e) => {
+                  setModel(e.target.value);
+                  setSaved(false);
+                }}
                 className="h-9 text-sm"
               />
             </div>
@@ -154,7 +164,10 @@ export function ModelConfigPanel({ onConfigChange }: ModelConfigPanelProps) {
                 type="password"
                 placeholder="sk-... (leave blank for Ollama)"
                 value={apiKey}
-                onChange={(e) => { setApiKey(e.target.value); setSaved(false); }}
+                onChange={(e) => {
+                  setApiKey(e.target.value);
+                  setSaved(false);
+                }}
                 className="h-9 text-sm"
               />
               <p className="mt-1 text-[10px] text-muted-foreground">
@@ -164,12 +177,7 @@ export function ModelConfigPanel({ onConfigChange }: ModelConfigPanelProps) {
 
             {/* Action buttons */}
             <div className="flex gap-2">
-              <Button
-                size="sm"
-                className="flex-1 h-9"
-                onClick={handleSave}
-                disabled={!isSaveable}
-              >
+              <Button size="sm" className="flex-1 h-9" onClick={handleSave} disabled={!isSaveable}>
                 {saved ? 'Saved!' : 'Save'}
               </Button>
               {isConfigured && (

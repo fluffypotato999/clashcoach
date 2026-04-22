@@ -66,9 +66,7 @@ export function PlayerHeader({ player }: PlayerHeaderProps) {
                   loading="lazy"
                 />
                 <div className="absolute bottom-0 left-0 right-0 bg-black/60 text-center">
-                  <span className="text-[10px] font-bold text-primary">
-                    Lv.{card.level}
-                  </span>
+                  <span className="text-[10px] font-bold text-primary">Lv.{card.level}</span>
                 </div>
               </div>
             ))}

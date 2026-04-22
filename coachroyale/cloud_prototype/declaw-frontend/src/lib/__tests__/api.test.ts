@@ -1,10 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import {
-  fetchPlayer,
-  fetchBattleLog,
-  createCheckout,
-  getSubscriptionStatus,
-} from '../api';
+import { fetchPlayer, fetchBattleLog, createCheckout, getSubscriptionStatus } from '../api';
 
 // We need to access normalizeTag and encodeTag which are not exported.
 // We test them indirectly through the fetch-based functions, but we can
@@ -137,14 +132,22 @@ describe('api', () => {
   describe('getSubscriptionStatus', () => {
     it('builds correct URL', async () => {
       mockFetch.mockResolvedValueOnce(
-        mockOkResponse({ user_id: 'u1', tier: 'free', limits: { quick_analysis: 5, deep_analysis: 1 } })
+        mockOkResponse({
+          user_id: 'u1',
+          tier: 'free',
+          limits: { quick_analysis: 5, deep_analysis: 1 },
+        }),
       );
       await getSubscriptionStatus('u1');
       expect(mockFetch).toHaveBeenCalledWith(`${API_BASE}/payments/subscription/u1`);
     });
 
     it('returns subscription data on success', async () => {
-      const subData = { user_id: 'u1', tier: 'pro' as const, limits: { quick_analysis: 999, deep_analysis: 999 } };
+      const subData = {
+        user_id: 'u1',
+        tier: 'pro' as const,
+        limits: { quick_analysis: 999, deep_analysis: 999 },
+      };
       mockFetch.mockResolvedValueOnce(mockOkResponse(subData));
       const result = await getSubscriptionStatus('u1');
       expect(result.tier).toBe('pro');

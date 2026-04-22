@@ -1,9 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import {
-  resolvePlayerSide,
-  battleResult,
-  normalizePlayerTag,
-} from '../battles';
+import { resolvePlayerSide, battleResult, normalizePlayerTag } from '../battles';
 import type { Battle, BattleParticipant } from '../api';
 
 function participant(

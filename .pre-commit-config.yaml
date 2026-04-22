@@ -31,9 +31,27 @@ repos:
       - id: no-commit-to-branch
         args: [--branch, main, --branch, dashboard]  # no direct commits to deploy branches
 
-  # ── Frontend + Worker: local lint hooks (staged files only) ────────────────
+  # ── Frontend + Worker: Prettier then ESLint (staged files only) ───────────
   - repo: local
     hooks:
+      - id: frontend-prettier
+        name: prettier (declaw-frontend)
+        language: system
+        entry: bash -c 'cd coachroyale/cloud_prototype/declaw-frontend && npx --no-install prettier --write "$@"' --
+        files: ^coachroyale/cloud_prototype/declaw-frontend/.*\.(ts|tsx|js|jsx|json|css)$
+        pass_filenames: true
+        require_serial: true
+        stages: [pre-commit]
+
+      - id: worker-prettier
+        name: prettier (declaw-ai-worker)
+        language: system
+        entry: bash -c 'cd coachroyale/cloud_prototype/declaw-ai-worker && npx --no-install prettier --write "$@"' --
+        files: ^coachroyale/cloud_prototype/declaw-ai-worker/.*\.(js|ts|json)$
+        pass_filenames: true
+        require_serial: true
+        stages: [pre-commit]
+
       - id: frontend-eslint
         name: eslint (declaw-frontend)
         language: system

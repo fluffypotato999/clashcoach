@@ -40,9 +40,7 @@ function App() {
 
   const { user } = useAuth();
 
-  const savedTag = typeof window !== 'undefined'
-    ? localStorage.getItem(STORAGE_KEY) ?? ''
-    : '';
+  const savedTag = typeof window !== 'undefined' ? (localStorage.getItem(STORAGE_KEY) ?? '') : '';
 
   // Auto-save player snapshot to Supabase when player data is loaded
   const persistPlayerSnapshot = useCallback(async (playerData: PlayerData, tag: string) => {
@@ -70,22 +68,24 @@ function App() {
   // result/crowns/trophy_change from the player's POV — see cr-4tk.
   const persistBattles = useCallback(async (tag: string, battleData: Battle[]) => {
     try {
-      const records = battleData.flatMap(b => {
+      const records = battleData.flatMap((b) => {
         const sides = resolvePlayerSide(b, tag);
         if (!sides) return [];
         const { player, opponent } = sides;
-        return [{
-          battle_time: b.battleTime,
-          battle_type: b.type,
-          game_mode: b.gameMode?.name ?? '',
-          result: battleResult(sides),
-          crowns_earned: player.crowns,
-          crowns_lost: opponent.crowns,
-          trophy_change: player.trophyChange ?? 0,
-          opponent_name: opponent.name,
-          deck: player.cards as unknown[],
-          opponent_deck: opponent.cards as unknown[],
-        }];
+        return [
+          {
+            battle_time: b.battleTime,
+            battle_type: b.type,
+            game_mode: b.gameMode?.name ?? '',
+            result: battleResult(sides),
+            crowns_earned: player.crowns,
+            crowns_lost: opponent.crowns,
+            trophy_change: player.trophyChange ?? 0,
+            opponent_name: opponent.name,
+            deck: player.cards as unknown[],
+            opponent_deck: opponent.cards as unknown[],
+          },
+        ];
       });
       await saveBattles(tag, records);
     } catch (e) {
@@ -105,55 +105,58 @@ function App() {
     }
   }, [currentTag, syncing]);
 
-  const handleSearch = useCallback(async (tag: string) => {
-    setLoading(true);
-    setError(null);
-    setPlayer(null);
-    setBattles([]);
-    setActiveTab('stats');
+  const handleSearch = useCallback(
+    async (tag: string) => {
+      setLoading(true);
+      setError(null);
+      setPlayer(null);
+      setBattles([]);
+      setActiveTab('stats');
 
-    const normalizedTag = tag.trim().toUpperCase();
-    setCurrentTag(normalizedTag);
+      const normalizedTag = tag.trim().toUpperCase();
+      setCurrentTag(normalizedTag);
 
-    try {
-      localStorage.setItem(STORAGE_KEY, normalizedTag);
-    } catch {
-      // localStorage might be unavailable
-    }
-
-    try {
-      const playerData = await fetchPlayer(normalizedTag);
-      setPlayer(playerData);
-      setLoading(false);
-
-      // Auto-save to Supabase if logged in
-      if (user) {
-        addTrackedPlayer(normalizedTag, playerData.name).catch(e =>
-          console.error('Failed to save tracked player:', e)
-        );
-        persistPlayerSnapshot(playerData, normalizedTag);
-      }
-
-      // Fetch battles in background
-      setBattlesLoading(true);
       try {
-        const battleData = await fetchBattleLog(normalizedTag);
-        setBattles(battleData);
-
-        // Auto-save battles to Supabase if logged in
-        if (user && battleData.length > 0) {
-          persistBattles(normalizedTag, battleData);
-        }
+        localStorage.setItem(STORAGE_KEY, normalizedTag);
       } catch {
-        // Battles failing shouldn't block the UI
-      } finally {
-        setBattlesLoading(false);
+        // localStorage might be unavailable
       }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load player');
-      setLoading(false);
-    }
-  }, [user, persistPlayerSnapshot, persistBattles]);
+
+      try {
+        const playerData = await fetchPlayer(normalizedTag);
+        setPlayer(playerData);
+        setLoading(false);
+
+        // Auto-save to Supabase if logged in
+        if (user) {
+          addTrackedPlayer(normalizedTag, playerData.name).catch((e) =>
+            console.error('Failed to save tracked player:', e),
+          );
+          persistPlayerSnapshot(playerData, normalizedTag);
+        }
+
+        // Fetch battles in background
+        setBattlesLoading(true);
+        try {
+          const battleData = await fetchBattleLog(normalizedTag);
+          setBattles(battleData);
+
+          // Auto-save battles to Supabase if logged in
+          if (user && battleData.length > 0) {
+            persistBattles(normalizedTag, battleData);
+          }
+        } catch {
+          // Battles failing shouldn't block the UI
+        } finally {
+          setBattlesLoading(false);
+        }
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to load player');
+        setLoading(false);
+      }
+    },
+    [user, persistPlayerSnapshot, persistBattles],
+  );
 
   // Check for upgrade success on mount
   useEffect(() => {
@@ -196,17 +199,15 @@ function App() {
                   className="p-1.5 rounded-lg hover:bg-secondary/50 transition-colors disabled:opacity-50"
                   title="Sync latest battles"
                 >
-                  <RefreshCw className={`h-4 w-4 text-muted-foreground ${syncing ? 'animate-spin' : ''}`} />
+                  <RefreshCw
+                    className={`h-4 w-4 text-muted-foreground ${syncing ? 'animate-spin' : ''}`}
+                  />
                 </button>
               )}
               <AuthButton />
             </div>
           </div>
-          <SearchBar
-            onSearch={handleSearch}
-            isLoading={loading}
-            initialTag={savedTag}
-          />
+          <SearchBar onSearch={handleSearch} isLoading={loading} initialTag={savedTag} />
         </div>
       </header>
 
@@ -237,9 +238,7 @@ function App() {
         {error && (
           <div className="rounded-xl bg-destructive/10 border border-destructive/30 p-4 text-center">
             <p className="text-destructive font-medium text-sm">{error}</p>
-            <p className="text-destructive/70 text-xs mt-1">
-              Check the tag and try again
-            </p>
+            <p className="text-destructive/70 text-xs mt-1">Check the tag and try again</p>
           </div>
         )}
 
@@ -317,11 +316,10 @@ function App() {
         {!player && !loading && !error && (
           <div className="text-center py-20">
             <Crown className="h-16 w-16 text-primary/30 mx-auto mb-4" />
-            <h2 className="text-lg font-semibold text-foreground/70 mb-2">
-              Search for a Player
-            </h2>
+            <h2 className="text-lg font-semibold text-foreground/70 mb-2">Search for a Player</h2>
             <p className="text-sm text-muted-foreground max-w-xs mx-auto">
-              Enter a Clash Royale player tag above to view detailed stats, battle history, and AI-powered analysis.
+              Enter a Clash Royale player tag above to view detailed stats, battle history, and
+              AI-powered analysis.
             </p>
           </div>
         )}

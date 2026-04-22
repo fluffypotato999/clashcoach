@@ -21,11 +21,19 @@ export function UpgradeButton() {
             <Badge className="bg-primary text-primary-foreground text-xs">$4.99/mo</Badge>
           </div>
           <div className="flex gap-3 text-xs text-muted-foreground">
-            <span className="flex items-center gap-1"><Brain className="h-3 w-3" /> Unlimited Deep Analysis</span>
-            <span className="flex items-center gap-1"><MessageSquare className="h-3 w-3" /> Coach Chat</span>
+            <span className="flex items-center gap-1">
+              <Brain className="h-3 w-3" /> Unlimited Deep Analysis
+            </span>
+            <span className="flex items-center gap-1">
+              <MessageSquare className="h-3 w-3" /> Coach Chat
+            </span>
           </div>
         </div>
-        <Button size="sm" onClick={upgrade} className="bg-primary text-primary-foreground hover:bg-primary/90">
+        <Button
+          size="sm"
+          onClick={upgrade}
+          className="bg-primary text-primary-foreground hover:bg-primary/90"
+        >
           Upgrade
         </Button>
       </div>
@@ -45,13 +53,24 @@ export function UpgradeCard({ feature }: { feature: string }) {
         Get full access to AI coaching with CoachRoyale Pro
       </p>
       <ul className="text-sm text-left space-y-2 mb-4 max-w-xs mx-auto">
-        <li className="flex items-center gap-2"><Check className="h-4 w-4 text-primary" /> Unlimited deep analysis (Claude AI)</li>
-        <li className="flex items-center gap-2"><Check className="h-4 w-4 text-primary" /> Full weekly coaching plans</li>
-        <li className="flex items-center gap-2"><Check className="h-4 w-4 text-primary" /> Coach chat Q&amp;A</li>
-        <li className="flex items-center gap-2"><Check className="h-4 w-4 text-primary" /> 90-day battle history</li>
+        <li className="flex items-center gap-2">
+          <Check className="h-4 w-4 text-primary" /> Unlimited deep analysis (Claude AI)
+        </li>
+        <li className="flex items-center gap-2">
+          <Check className="h-4 w-4 text-primary" /> Full weekly coaching plans
+        </li>
+        <li className="flex items-center gap-2">
+          <Check className="h-4 w-4 text-primary" /> Coach chat Q&amp;A
+        </li>
+        <li className="flex items-center gap-2">
+          <Check className="h-4 w-4 text-primary" /> 90-day battle history
+        </li>
       </ul>
       {user ? (
-        <Button onClick={upgrade} className="bg-primary text-primary-foreground hover:bg-primary/90">
+        <Button
+          onClick={upgrade}
+          className="bg-primary text-primary-foreground hover:bg-primary/90"
+        >
           Upgrade to Pro — $4.99/mo
         </Button>
       ) : (

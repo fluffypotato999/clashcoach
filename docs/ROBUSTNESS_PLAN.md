@@ -30,7 +30,9 @@ Each phase is shipped as small, independently reviewable PRs on the
 - **P0.3** Pre-commit alignment: keep existing hooks, extend bandit
   to the cloud backend, add local `eslint`/`prettier` hooks for the
   frontend and worker (they only run on staged files, so no
-  format-the-world commit).
+  format-the-world commit). **Done:** Prettier + `eslint-config-prettier`,
+  `npm run format` / `format:check`, CI runs `format:check` on both
+  packages.
 
 ## Phase 1 — Environment & configuration cleanup
 

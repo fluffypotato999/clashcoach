@@ -31,8 +31,7 @@ function TrendIcon({ direction }: { direction: string }) {
 function WinRateBar({ label, value }: { label: string; value: number | null }) {
   if (value === null) return null;
   const pct = Math.round(value * 100);
-  const color =
-    pct >= 55 ? 'bg-green-500' : pct >= 45 ? 'bg-yellow-500' : 'bg-red-500';
+  const color = pct >= 55 ? 'bg-green-500' : pct >= 45 ? 'bg-yellow-500' : 'bg-red-500';
   return (
     <div className="space-y-1">
       <div className="flex items-center justify-between text-xs">
@@ -40,13 +39,24 @@ function WinRateBar({ label, value }: { label: string; value: number | null }) {
         <span className="font-semibold text-foreground">{pct}%</span>
       </div>
       <div className="h-2 rounded-full bg-secondary/60 overflow-hidden">
-        <div className={`h-full rounded-full ${color} transition-all`} style={{ width: `${pct}%` }} />
+        <div
+          className={`h-full rounded-full ${color} transition-all`}
+          style={{ width: `${pct}%` }}
+        />
       </div>
     </div>
   );
 }
 
-function DeckDisplay({ deck, label, labelColor }: { deck: DeckStat; label: string; labelColor: string }) {
+function DeckDisplay({
+  deck,
+  label,
+  labelColor,
+}: {
+  deck: DeckStat;
+  label: string;
+  labelColor: string;
+}) {
   return (
     <div className="rounded-lg bg-secondary/30 p-3">
       <div className="flex items-center justify-between mb-2">
@@ -73,9 +83,7 @@ function DeckDisplay({ deck, label, labelColor }: { deck: DeckStat; label: strin
           </Badge>
         ))}
       </div>
-      <p className="text-[10px] text-muted-foreground mt-1">
-        Confidence: {deck.confidence}
-      </p>
+      <p className="text-[10px] text-muted-foreground mt-1">Confidence: {deck.confidence}</p>
     </div>
   );
 }
@@ -343,14 +351,10 @@ export function PlayerAnalyticsPanel({ playerTag }: PlayerAnalyticsProps) {
               <h3 className="text-sm font-semibold text-foreground">Time of Day</h3>
             </div>
             {state.best_time_slot && (
-              <p className="text-xs text-green-400 mb-1">
-                Best: {state.best_time_slot}
-              </p>
+              <p className="text-xs text-green-400 mb-1">Best: {state.best_time_slot}</p>
             )}
             {state.worst_time_slot && (
-              <p className="text-xs text-red-400 mb-2">
-                Worst: {state.worst_time_slot}
-              </p>
+              <p className="text-xs text-red-400 mb-2">Worst: {state.worst_time_slot}</p>
             )}
             <div className="grid grid-cols-2 gap-2">
               {Object.entries(state.time_slot_data).map(([slot, data]) => {
