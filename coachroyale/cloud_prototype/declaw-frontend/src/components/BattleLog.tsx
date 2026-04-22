@@ -82,7 +82,7 @@ function BattleCard({ battle, playerTag }: BattleCardProps) {
             <span className="font-medium text-foreground">{opponent.name}</span>
           </div>
           <Badge variant="outline" className="text-[10px] text-muted-foreground border-border/50">
-            {battle.gameMode.name}
+            {battle.gameMode?.name ?? 'Unknown mode'}
           </Badge>
         </div>
 
