@@ -20,4 +20,13 @@ export default defineConfig([
       globals: globals.browser,
     },
   },
+  // shadcn/ui primitives export both components and CVA helpers from the
+  // same file — that is intentional and conflicts with
+  // react-refresh/only-export-components (see CI frontend lint).
+  {
+    files: ['**/components/ui/**/*.{ts,tsx}'],
+    rules: {
+      'react-refresh/only-export-components': 'off',
+    },
+  },
 ])

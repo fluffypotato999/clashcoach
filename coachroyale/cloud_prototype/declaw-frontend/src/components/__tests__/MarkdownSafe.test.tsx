@@ -87,7 +87,6 @@ describe('MarkdownSafe — injection defenses (cr-8cl)', () => {
 
   it('drops javascript: URLs from anchors', () => {
     const { container } = render(
-      // eslint-disable-next-line no-script-url
       <MarkdownSafe>{'[click me](javascript:alert(1))'}</MarkdownSafe>,
     );
     const a = container.querySelector('a');
