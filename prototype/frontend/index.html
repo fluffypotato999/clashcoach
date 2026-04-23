@@ -135,7 +135,7 @@
       background: var(--bg2); border-radius: 10px;
       border: 1px solid var(--border); transition: border-color .15s;
       display: flex; flex-direction: row;
-      min-width: 760px;               /* always wide enough for 8×70px cards */
+      min-width: 460px;
     }
     .bh-card:hover { border-color: #3a3a55; }
 
@@ -180,13 +180,13 @@
     /* Right deck section */
     .bh-right {
       flex: 1; display: flex; flex-direction: column;
-      padding: 10px 14px; gap: 6px;
+      padding: 8px 12px; gap: 5px;
     }
 
-    .bh-deck-block { display: flex; flex-direction: column; gap: 3px; align-items: center; }
+    .bh-deck-block { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
     .bh-player-label {
-      font-size: 20px; font-weight: 600; letter-spacing: .4px;
-      display: flex; align-items: center; gap: 6px;
+      font-size: 11px; font-weight: 600; letter-spacing: .4px;
+      display: flex; align-items: center; gap: 5px;
     }
     .bh-player-label.you  { color: var(--gold);  }
     .bh-player-label.opp  { color: #fff; }
@@ -196,13 +196,13 @@
     .bh-pol-rank { font-size: 15px; font-weight: 700; color: #a855f7; background: rgba(168,85,247,.12); padding: 1px 6px; border-radius: 4px; }
 
     .bh-cards {
-      display: flex; gap: 5px; flex-wrap: nowrap; flex-shrink: 0;
+      display: flex; gap: 3px; flex-wrap: nowrap; flex-shrink: 0;
       justify-content: center;
     }
     .bh-card-wrap { position: relative; display: inline-block; flex-shrink: 0; }
     .bh-card-wrap:hover { z-index: 10; }
     .bh-card-img {
-      width: 115px; height: 144px; border-radius: 7px; object-fit: cover;
+      width: 46px; height: 57px; border-radius: 4px; object-fit: cover;
       background: var(--bg3); display: block;
       border: 1px solid rgba(255,255,255,.10);
       transition: transform .15s;
