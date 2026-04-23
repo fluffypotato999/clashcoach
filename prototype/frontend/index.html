@@ -135,7 +135,7 @@
       background: var(--bg2); border-radius: 10px;
       border: 1px solid var(--border); transition: border-color .15s;
       display: flex; flex-direction: row;
-      min-width: 460px;
+      width: 100%;
     }
     .bh-card:hover { border-color: #3a3a55; }
 
@@ -196,18 +196,17 @@
     .bh-pol-rank { font-size: 15px; font-weight: 700; color: #a855f7; background: rgba(168,85,247,.12); padding: 1px 6px; border-radius: 4px; }
 
     .bh-cards {
-      display: flex; gap: 3px; flex-wrap: nowrap; flex-shrink: 0;
-      justify-content: center;
+      display: flex; gap: 4px; flex-wrap: nowrap; width: 100%;
     }
-    .bh-card-wrap { position: relative; display: inline-block; flex-shrink: 0; }
+    .bh-card-wrap { position: relative; flex: 1; min-width: 0; }
     .bh-card-wrap:hover { z-index: 10; }
     .bh-card-img {
-      width: 46px; height: 57px; border-radius: 4px; object-fit: cover;
+      width: 100%; aspect-ratio: 5 / 6; border-radius: 6px; object-fit: cover;
       background: var(--bg3); display: block;
       border: 1px solid rgba(255,255,255,.10);
       transition: transform .15s;
     }
-    .bh-card-wrap:hover .bh-card-img { transform: scale(1.18); }
+    .bh-card-wrap:hover .bh-card-img { transform: scale(1.08); }
 
     /* Hero card indicator — purple glow when hero CDN art unavailable */
     .bh-card-wrap.is-hero .bh-card-img {
