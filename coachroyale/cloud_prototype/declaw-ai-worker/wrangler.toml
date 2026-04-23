@@ -2,5 +2,22 @@ name = "declaw-ai"
 main = "src/index.js"
 compatibility_date = "2024-01-01"
 
+# Comma-separated browser origins allowed to call this Worker (CORS).
+# Override per deploy target with `wrangler deploy --env <name>`.
+[vars]
+ALLOWED_ORIGINS = "https://app.declaw.fi,https://declaw-fi.pages.dev,https://coachroyale.gg"
+
+[env.staging]
+name = "declaw-ai-staging"
+
+[env.staging.vars]
+ALLOWED_ORIGINS = "https://app.declaw.fi,https://declaw-fi.pages.dev,https://coachroyale.gg,http://localhost:5173,http://127.0.0.1:5173"
+
+[env.production]
+name = "declaw-ai"
+
+[env.production.vars]
+ALLOWED_ORIGINS = "https://app.declaw.fi,https://declaw-fi.pages.dev,https://coachroyale.gg"
+
 [ai]
 binding = "AI"

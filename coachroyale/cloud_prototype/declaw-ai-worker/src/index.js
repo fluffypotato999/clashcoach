@@ -1,11 +1,25 @@
-const ALLOWED_ORIGINS = ['https://app.declaw.fi', 'https://declaw-fi.pages.dev'];
+const DEFAULT_ALLOWED_ORIGINS = [
+  'https://app.declaw.fi',
+  'https://declaw-fi.pages.dev',
+  'https://coachroyale.gg',
+];
 
 const SYSTEM_PROMPT =
   'You are a Clash Royale game analyst. Provide concise, actionable insights. Keep responses under 150 words. Use bullet points.';
 
-function getCorsHeaders(request) {
+function parseAllowedOrigins(env) {
+  const raw = (env && env.ALLOWED_ORIGINS) || '';
+  const list = String(raw)
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return list.length > 0 ? list : DEFAULT_ALLOWED_ORIGINS;
+}
+
+function getCorsHeaders(request, env) {
+  const allowedOrigins = parseAllowedOrigins(env);
   const origin = request.headers.get('Origin') || '';
-  const allowedOrigin = ALLOWED_ORIGINS.includes(origin) ? origin : '';
+  const allowedOrigin = allowedOrigins.includes(origin) ? origin : '';
   return {
     'Access-Control-Allow-Origin': allowedOrigin,
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
@@ -31,7 +45,7 @@ function buildUserPrompt(prompt, playerData, type) {
 
 export default {
   async fetch(request, env) {
-    const corsHeaders = getCorsHeaders(request);
+    const corsHeaders = getCorsHeaders(request, env);
 
     if (request.method === 'OPTIONS') {
       return new Response(null, { status: 204, headers: corsHeaders });

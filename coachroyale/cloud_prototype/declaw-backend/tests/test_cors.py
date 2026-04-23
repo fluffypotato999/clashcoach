@@ -62,6 +62,8 @@ def test_cors_preflight_disallowed(client):
     [
         "https://app.declaw.fi",
         "https://declaw-fi.pages.dev",
+        "https://coachroyale.gg",
+        "http://localhost:5173",
         "http://localhost:3000",
     ],
 )
