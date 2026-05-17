@@ -890,6 +890,65 @@ async def save_my_deck(body: SaveDeckRequest, authorization: str | None = Header
     return deck
 
 
+# ─── Card image proxy ─────────────────────────────────────────────────────────
+# Proxies card art through the backend to avoid CDN referrer restrictions.
+
+from fastapi.responses import Response  # noqa: E402
+
+CARD_CDN_BASE = "https://api-assets.clashroyale.com/cards/300"
+CARD_CDN_EVOLUTIONS = "https://api-assets.clashroyale.com/cardevolutions/300"
+CARD_CDN_ALT = "https://cdn.royaleapi.com/static/img/cards-150"
+_PROXY_TIMEOUT = 8
+_TRANSPARENT_PNG = (
+    b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00"
+    b"\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89\x00\x00\x00\nIDATx"
+    b"\x9cc\x00\x01\x00\x00\x05\x00\x01\r\n-\xb4\x00\x00\x00\x00IEND\xaeB`\x82"
+)
+
+
+def _royale_slug(name: str) -> str:
+    overrides = {
+        "p.e.k.k.a": "pekka",
+        "mini p.e.k.k.a": "mini-pekka",
+        "the log": "the-log",
+        "x-bow": "x-bow",
+    }
+    lower = name.lower().strip()
+    return overrides.get(lower, lower.replace(" ", "-").replace(".", "").replace("'", ""))
+
+
+@app.get("/card-img")
+async def proxy_card_image(url: str = Query(default=""), name: str = Query(default="")):
+    """Proxy card images through the backend to avoid CDN referrer blocks."""
+    targets: list[str] = []
+    if url:
+        targets.append(url)
+        if "/cardheroes/" in url:
+            img_hash = url.rsplit("/", 1)[-1]
+            targets += [f"{CARD_CDN_EVOLUTIONS}/{img_hash}", f"{CARD_CDN_BASE}/{img_hash}"]
+        elif "/cardevolutions/" in url:
+            targets.append(f"{CARD_CDN_BASE}/{url.rsplit('/', 1)[-1]}")
+    if name:
+        targets.append(f"{CARD_CDN_ALT}/{_royale_slug(name)}.png")
+
+    async with httpx.AsyncClient(timeout=_PROXY_TIMEOUT, follow_redirects=True) as client:
+        for target in targets:
+            try:
+                r = await client.get(target)
+                if r.status_code == 200:  # noqa: PLR2004
+                    return Response(
+                        content=r.content,
+                        media_type=r.headers.get("content-type", "image/png"),
+                        headers={"Cache-Control": "public, max-age=86400"},
+                    )
+            except Exception:  # noqa: BLE001
+                continue
+
+    return Response(
+        content=_TRANSPARENT_PNG, media_type="image/png", headers={"Cache-Control": "no-store"}
+    )
+
+
 # ─── Entry point ──────────────────────────────────────────────────────────────
 
 if __name__ == "__main__":

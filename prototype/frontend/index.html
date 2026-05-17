@@ -135,7 +135,7 @@
       background: var(--bg2); border-radius: 10px;
       border: 1px solid var(--border); transition: border-color .15s;
       display: flex; flex-direction: row;
-      min-width: 760px;               /* always wide enough for 8×70px cards */
+      width: 100%;
     }
     .bh-card:hover { border-color: #3a3a55; }
 
@@ -180,13 +180,13 @@
     /* Right deck section */
     .bh-right {
       flex: 1; display: flex; flex-direction: column;
-      padding: 10px 14px; gap: 6px;
+      padding: 8px 12px; gap: 5px;
     }
 
-    .bh-deck-block { display: flex; flex-direction: column; gap: 3px; align-items: center; }
+    .bh-deck-block { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
     .bh-player-label {
-      font-size: 20px; font-weight: 600; letter-spacing: .4px;
-      display: flex; align-items: center; gap: 6px;
+      font-size: 11px; font-weight: 600; letter-spacing: .4px;
+      display: flex; align-items: center; gap: 5px;
     }
     .bh-player-label.you  { color: var(--gold);  }
     .bh-player-label.opp  { color: #fff; }
@@ -196,18 +196,17 @@
     .bh-pol-rank { font-size: 15px; font-weight: 700; color: #a855f7; background: rgba(168,85,247,.12); padding: 1px 6px; border-radius: 4px; }
 
     .bh-cards {
-      display: flex; gap: 5px; flex-wrap: nowrap; flex-shrink: 0;
-      justify-content: center;
+      display: flex; gap: 4px; flex-wrap: nowrap; width: 100%;
     }
-    .bh-card-wrap { position: relative; display: inline-block; flex-shrink: 0; }
+    .bh-card-wrap { position: relative; flex: 1; min-width: 0; }
     .bh-card-wrap:hover { z-index: 10; }
     .bh-card-img {
-      width: 115px; height: 144px; border-radius: 7px; object-fit: cover;
+      width: 100%; aspect-ratio: 5 / 6; border-radius: 6px; object-fit: cover;
       background: var(--bg3); display: block;
       border: 1px solid rgba(255,255,255,.10);
       transition: transform .15s;
     }
-    .bh-card-wrap:hover .bh-card-img { transform: scale(1.18); }
+    .bh-card-wrap:hover .bh-card-img { transform: scale(1.08); }
 
     /* Hero card indicator — purple glow when hero CDN art unavailable */
     .bh-card-wrap.is-hero .bh-card-img {
@@ -1339,7 +1338,7 @@ async function loadDashboardBattles() {
       const won  = b.result === 'victory';
       const color = won ? 'var(--green)' : 'var(--red)';
       const deck  = (() => {
-        try { return (typeof b.player_deck === 'string' ? JSON.parse(b.player_deck) : b.player_deck || []).slice(0, 3).join(', '); } catch { return ''; }
+        try { return (typeof b.deck === 'string' ? JSON.parse(b.deck) : b.deck || []).slice(0, 3).join(', '); } catch { return ''; }
       })();
       const oppName = b.opponent_name || b.opponent_tag || 'Opponent';
       const delta   = b.trophy_change != null ? (b.trophy_change >= 0 ? `+${b.trophy_change}` : `${b.trophy_change}`) : '';
@@ -1654,10 +1653,10 @@ async function loadLatestMatchup() {
     const data = await r.json();
     const b = data.battles?.[0];
     if (b) {
-      const playerDeck = typeof b.player_deck === 'string' ? JSON.parse(b.player_deck) : (b.player_deck || []);
+      const playerDeck = typeof b.deck === 'string' ? JSON.parse(b.deck) : (b.deck || []);
       const oppDeck    = typeof b.opponent_deck === 'string' ? JSON.parse(b.opponent_deck) : (b.opponent_deck || []);
-      const playerImgs = typeof b.player_deck_imgs === 'string' ? JSON.parse(b.player_deck_imgs) : (b.player_deck_imgs || []);
-      const oppImgs    = typeof b.opp_deck_imgs    === 'string' ? JSON.parse(b.opp_deck_imgs)    : (b.opp_deck_imgs    || []);
+      const playerImgs = [];
+      const oppImgs    = [];
       playerInput.value = playerDeck.join(', ');
       oppInput.value    = oppDeck.join(', ');
       playerInput.placeholder = '';
@@ -2140,10 +2139,10 @@ function timeAgo(isoString) {
 }
 
 function renderBattle(b) {
-  const playerDeck   = typeof b.player_deck  === 'string' ? JSON.parse(b.player_deck)  : (b.player_deck  || []);
+  const playerDeck   = typeof b.deck  === 'string' ? JSON.parse(b.deck)  : (b.deck  || []);
   const opponentDeck = typeof b.opponent_deck === 'string' ? JSON.parse(b.opponent_deck) : (b.opponent_deck || []);
-  const playerImgs   = typeof b.player_deck_imgs  === 'string' ? JSON.parse(b.player_deck_imgs)  : (b.player_deck_imgs  || []);
-  const oppImgs      = typeof b.opp_deck_imgs      === 'string' ? JSON.parse(b.opp_deck_imgs)      : (b.opp_deck_imgs      || []);
+  const playerImgs   = [];
+  const oppImgs      = [];
 
   const isWin  = b.result === 'victory';
   const isDraw = b.crowns_earned === b.crowns_lost;
@@ -2264,7 +2263,7 @@ async function syncAndReloadHistory() {
 async function analyzeFromHistory(b) {
   if (!requireAuth('Sign in to analyze this battle.')) return;
   try {
-    const playerDeck = typeof b.player_deck  === 'string' ? JSON.parse(b.player_deck)  : (b.player_deck  || []);
+    const playerDeck = typeof b.deck  === 'string' ? JSON.parse(b.deck)  : (b.deck  || []);
     const oppDeck    = typeof b.opponent_deck === 'string' ? JSON.parse(b.opponent_deck) : (b.opponent_deck || []);
 
     const set = (id, val) => { const el = document.getElementById(id); if (el) el.value = val; };
@@ -2291,12 +2290,10 @@ async function analyzeFromHistory(b) {
       typeof b.opp_card_levels === 'string' ? JSON.parse(b.opp_card_levels) : (b.opp_card_levels || {})
     ));
 
-    const pImgs = typeof b.player_deck_imgs === 'string' ? JSON.parse(b.player_deck_imgs) : (b.player_deck_imgs || []);
-    const oImgs = typeof b.opp_deck_imgs    === 'string' ? JSON.parse(b.opp_deck_imgs)    : (b.opp_deck_imgs    || []);
-    _playerDeckImgs = pImgs;
-    _oppDeckImgs    = oImgs;
-    refreshDeckPreview('player-deck', 'player-deck-preview', pImgs);
-    refreshDeckPreview('opp-deck',    'opp-deck-preview',    oImgs);
+    _playerDeckImgs = [];
+    _oppDeckImgs    = [];
+    refreshDeckPreview('player-deck', 'player-deck-preview', []);
+    refreshDeckPreview('opp-deck',    'opp-deck-preview',    []);
 
     document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
     document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
@@ -2343,7 +2340,7 @@ let _authToken = null;
 function loginWith(provider) {
   _sb.auth.signInWithOAuth({
     provider,
-    options: { redirectTo: window.location.origin }
+    options: { redirectTo: 'https://coachroyale.gg' }
   });
 }
 

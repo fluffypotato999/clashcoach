@@ -184,17 +184,41 @@
     }
     .bh-card-wrap:hover .bh-card-img { transform: scale(1.18); }
 
-    /* Hero card indicator — purple glow when hero CDN art unavailable */
-    .bh-card-wrap.is-hero .bh-card-img {
+    /* Champion card (ability class) — purple glow */
+    .bh-card-wrap.is-champ .bh-card-img {
       border-color: #a855f7;
       box-shadow: 0 0 7px rgba(168,85,247,.6), inset 0 0 0 1px rgba(168,85,247,.3);
     }
-    .bh-hero-badge {
+    .bh-champ-badge {
       position: absolute; bottom: 3px; left: 50%; transform: translateX(-50%);
-      background: rgba(168,85,247,.85); color: #fff;
+      background: rgba(168,85,247,.9); color: #fff;
       font-size: 8px; font-weight: 800; letter-spacing: .6px;
       padding: 1px 4px; border-radius: 3px; pointer-events: none;
       white-space: nowrap; text-shadow: none;
+    }
+    /* Hero card variant (Hero Musketeer, etc.) — gold glow */
+    .bh-card-wrap.is-hero .bh-card-img {
+      border-color: #f59e0b;
+      box-shadow: 0 0 7px rgba(245,158,11,.65), inset 0 0 0 1px rgba(245,158,11,.35);
+    }
+    .bh-hero-badge {
+      position: absolute; bottom: 3px; left: 50%; transform: translateX(-50%);
+      background: rgba(245,158,11,.95); color: #000;
+      font-size: 8px; font-weight: 800; letter-spacing: .6px;
+      padding: 1px 4px; border-radius: 3px; pointer-events: none;
+      white-space: nowrap;
+    }
+    /* Evolved card — cyan glow */
+    .bh-card-wrap.is-evolved .bh-card-img {
+      border-color: #06b6d4;
+      box-shadow: 0 0 8px rgba(6,182,212,.7), inset 0 0 0 1px rgba(6,182,212,.4);
+    }
+    .bh-evo-badge {
+      position: absolute; bottom: 3px; left: 50%; transform: translateX(-50%);
+      background: rgba(6,182,212,.9); color: #000;
+      font-size: 8px; font-weight: 800; letter-spacing: .6px;
+      padding: 1px 4px; border-radius: 3px; pointer-events: none;
+      white-space: nowrap;
     }
 
 
@@ -380,13 +404,33 @@
       transition: transform .15s;
     }
     .dp-card-wrap:hover .deck-preview-img { transform: scale(1.15); }
-    .dp-card-wrap.is-hero .deck-preview-img {
+    .dp-card-wrap.is-champ .deck-preview-img {
       border-color: #a855f7;
       box-shadow: 0 0 6px rgba(168,85,247,.55), inset 0 0 0 1px rgba(168,85,247,.25);
     }
+    .dp-card-wrap.is-hero .deck-preview-img {
+      border-color: #f59e0b;
+      box-shadow: 0 0 6px rgba(245,158,11,.6), inset 0 0 0 1px rgba(245,158,11,.3);
+    }
+    .dp-card-wrap.is-evolved .deck-preview-img {
+      border-color: #06b6d4;
+      box-shadow: 0 0 7px rgba(6,182,212,.65), inset 0 0 0 1px rgba(6,182,212,.35);
+    }
+    .dp-evo-badge {
+      position: absolute; bottom: 2px; left: 50%; transform: translateX(-50%);
+      background: rgba(6,182,212,.9); color: #000;
+      font-size: 7px; font-weight: 800; letter-spacing: .5px;
+      padding: 1px 3px; border-radius: 3px; pointer-events: none; white-space: nowrap;
+    }
+    .dp-champ-badge {
+      position: absolute; bottom: 2px; left: 50%; transform: translateX(-50%);
+      background: rgba(168,85,247,.9); color: #fff;
+      font-size: 7px; font-weight: 800; letter-spacing: .5px;
+      padding: 1px 3px; border-radius: 3px; pointer-events: none; white-space: nowrap;
+    }
     .dp-hero-badge {
       position: absolute; bottom: 2px; left: 50%; transform: translateX(-50%);
-      background: rgba(168,85,247,.85); color: #fff;
+      background: rgba(245,158,11,.95); color: #000;
       font-size: 7px; font-weight: 800; letter-spacing: .5px;
       padding: 1px 3px; border-radius: 3px; pointer-events: none; white-space: nowrap;
     }
@@ -733,7 +777,7 @@
             Online
           </div>
         </div>
-        <div class="model-tag">claude-sonnet-4-6</div>
+        <div class="model-tag">clash-royale-coach</div>
       </div>
 
       <div class="messages" id="messages">
@@ -945,7 +989,7 @@
         </div>
 
         <div id="trend-insight" style="display:none;background:var(--bg3);border:1px solid var(--gold);border-radius:12px;padding:18px">
-          <div style="font-size:12px;font-weight:700;color:var(--gold);margin-bottom:10px">🤖 AI Meta Insight · claude-sonnet-4-6</div>
+          <div style="font-size:12px;font-weight:700;color:var(--gold);margin-bottom:10px">🤖 AI Meta Insight · clash-royale-coach</div>
           <div id="trend-insight-text" style="font-size:13.5px;color:var(--text2);line-height:1.6;white-space:pre-wrap"></div>
         </div>
       </div>
@@ -999,7 +1043,9 @@
 <div class="toast" id="toast"></div>
 
 <script>
-const API = '';
+const API = (location.hostname === 'localhost' || location.hostname === '127.0.0.1')
+  ? ''
+  : 'https://api.declaw.fi';
 
 const POL_LEAGUE_NAMES = {
   1: 'Challenger I', 2: 'Challenger II', 3: 'Challenger III',
@@ -1011,7 +1057,44 @@ const POL_LEAGUE_NAMES = {
 let playerTag = localStorage.getItem('cr_player_tag') || '';
 let playerTrophies = parseInt(localStorage.getItem('cr_trophies') || '0');
 let _playerDeckImgs = [];
+let _playerDeckEvolved = [];
 let _oppDeckImgs = [];
+let _oppDeckEvolved = [];
+let _syncedBattles = []; // battles returned directly from last /sync call
+
+// Champion cards (ability class) — purple border
+const _CHAMPION_CARDS = new Set([
+  'mighty miner', 'archer queen', 'monk', 'boss bandit',
+  'skeleton king', 'golden knight', 'little prince', 'goblin king',
+]);
+
+// Hero card names known at time of writing — gold border
+// Detected by "Hero " prefix or explicit list
+const _HERO_CARD_NAMES = new Set([
+  'hero musketeer', 'hero ice golem', 'hero mini p.e.k.k.a', 'hero mini pekka',
+]);
+
+function _cardType(name, directUrl, isEvolved) {
+  const lower = name.toLowerCase().trim();
+  const url   = directUrl || '';
+
+  // ── URL-based detection is the ground truth (iconUrls.medium from CR API) ──
+  if (url.includes('/cardevolutions/')) return 'evolved';
+  if (url.includes('/cardheroes/')) {
+    // Both champions AND hero card variants use /cardheroes/.
+    // Distinguish by name: known champion list → 'champ', otherwise 'hero'.
+    return _CHAMPION_CARDS.has(lower) ? 'champ' : 'hero';
+  }
+
+  // ── Name-based fallback (manual input or missing URL) ────────────────────
+  if (_CHAMPION_CARDS.has(lower))                               return 'champ';
+  if (lower.startsWith('hero ') || _HERO_CARD_NAMES.has(lower)) return 'hero';
+  // Trust isEvolved flag for non-champion cards.
+  // Champions are already caught above, so isEvolved=1 here means actual card evolution.
+  if (lower.startsWith('evolved ') || isEvolved) return 'evolved';
+
+  return 'normal';
+}
 const _savedPol = JSON.parse(localStorage.getItem('cr_pol') || 'null');
 if (_savedPol) updateDashboardPolRank(_savedPol.rank, _savedPol.trophies, _savedPol.league);
 
@@ -1074,6 +1157,9 @@ async function syncPlayer(tag) {
     updateSidebar({ tag, name: data.name || tag, trophies: data.trophies });
     updateDashboardPolRank(data.pol_rank, data.pol_trophies, data.pol_league);
     localStorage.setItem('cr_pol', JSON.stringify({ rank: data.pol_rank, trophies: data.pol_trophies, league: data.pol_league }));
+    if (Array.isArray(data.battles) && data.battles.length) {
+      _syncedBattles = data.battles;
+    }
     const statusEl2 = document.getElementById('sync-status');
     const now = new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
     if (statusEl2) statusEl2.textContent = `Last synced ${now} · ${data.battles_added} new battles · ${data.total_battles_stored} total`;
@@ -1263,7 +1349,12 @@ async function loadDashboardBattles() {
   try {
     const r = await fetch(`${API}/battles/${encodeURIComponent(playerTag)}?limit=5`);
     const data = await r.json();
-    const battles = data.battles || [];
+    let battles = data.battles || [];
+
+    // Fall back to battles from last sync if DB returned nothing (unauthenticated users)
+    if (!battles.length && _syncedBattles.length) {
+      battles = _syncedBattles.slice(0, 5);
+    }
 
     if (!battles.length) {
       container.innerHTML = '<div style="color:var(--text3);font-size:13px;padding:12px 0">No battles found.</div>';
@@ -1484,18 +1575,26 @@ function appendMessage(role, text) {
 }
 
 // ── Matchup Analyzer ──────────────────────────────────────────────────────────
-function refreshDeckPreview(inputId, previewId, imgUrls) {
+function refreshDeckPreview(inputId, previewId, imgUrls, evolvedFlags) {
   const val = document.getElementById(inputId).value;
   const cards = val.split(',').map(s => s.trim()).filter(Boolean);
   const preview = document.getElementById(previewId);
   if (!preview) return;
+  const dpClassMap = { champ: 'is-champ', hero: 'is-hero', evolved: 'is-evolved' };
+  const dpBadgeMap = {
+    champ:   '<span class="dp-champ-badge">CHAMP</span>',
+    hero:    '<span class="dp-hero-badge">HERO</span>',
+    evolved: '<span class="dp-evo-badge">EVO</span>',
+  };
   const imgs = cards.slice(0, 8).map((name, i) => {
     const directUrl = imgUrls?.[i] || '';
-    const src    = proxiedCardUrl(directUrl, name);
-    const safe   = name.replace(/'/g, '&#39;');
-    const isHero = directUrl.includes('/cardheroes/');
-    const badge  = isHero ? '<span class="dp-hero-badge">HERO</span>' : '';
-    return `<div class="dp-card-wrap${isHero ? ' is-hero' : ''}">` +
+    const isEvolved = evolvedFlags?.[i] || false;
+    const type = _cardType(name, directUrl, isEvolved);
+    const src  = _cardImgSrc(name, directUrl, type);
+    const safe = name.replace(/'/g, '&#39;');
+    const cls   = ['dp-card-wrap', dpClassMap[type] || ''].filter(Boolean).join(' ');
+    const badge = dpBadgeMap[type] || '';
+    return `<div class="${cls}">` +
       `<img class="deck-preview-img" src="${src}" alt="${safe}" title="${safe}"` +
       ` onerror="this.style.opacity='.25'">` +
       badge +
@@ -1647,16 +1746,20 @@ async function loadLatestMatchup() {
     if (b) {
       const playerDeck = typeof b.player_deck === 'string' ? JSON.parse(b.player_deck) : (b.player_deck || []);
       const oppDeck    = typeof b.opponent_deck === 'string' ? JSON.parse(b.opponent_deck) : (b.opponent_deck || []);
-      const playerImgs = typeof b.player_deck_imgs === 'string' ? JSON.parse(b.player_deck_imgs) : (b.player_deck_imgs || []);
-      const oppImgs    = typeof b.opp_deck_imgs    === 'string' ? JSON.parse(b.opp_deck_imgs)    : (b.opp_deck_imgs    || []);
+      const playerImgs    = typeof b.player_deck_imgs    === 'string' ? JSON.parse(b.player_deck_imgs)    : (b.player_deck_imgs    || []);
+      const oppImgs       = typeof b.opp_deck_imgs       === 'string' ? JSON.parse(b.opp_deck_imgs)       : (b.opp_deck_imgs       || []);
+      const playerEvolved = typeof b.player_deck_evolved === 'string' ? JSON.parse(b.player_deck_evolved) : (b.player_deck_evolved || []);
+      const oppEvolved    = typeof b.opp_deck_evolved    === 'string' ? JSON.parse(b.opp_deck_evolved)    : (b.opp_deck_evolved    || []);
       playerInput.value = playerDeck.join(', ');
       oppInput.value    = oppDeck.join(', ');
       playerInput.placeholder = '';
       oppInput.placeholder    = '';
-      _playerDeckImgs = playerImgs;
-      _oppDeckImgs    = oppImgs;
-      refreshDeckPreview('player-deck', 'player-deck-preview', playerImgs);
-      refreshDeckPreview('opp-deck',    'opp-deck-preview',    oppImgs);
+      _playerDeckImgs    = playerImgs;
+      _oppDeckImgs       = oppImgs;
+      _playerDeckEvolved = playerEvolved;
+      _oppDeckEvolved    = oppEvolved;
+      refreshDeckPreview('player-deck', 'player-deck-preview', playerImgs, playerEvolved);
+      refreshDeckPreview('opp-deck',    'opp-deck-preview',    oppImgs,    oppEvolved);
 
       // also populate hidden stat fields for analyzeFromHistory compatibility
       const set = (id, val) => { const el = document.getElementById(id); if (el) el.value = val; };
@@ -2085,21 +2188,41 @@ function cardSlug(name) {
 // _v=2 busts any browser-cached transparent-pixel responses from previous
 // proxy versions that lacked the CDN fallback chain.
 function proxiedCardUrl(directUrl, name) {
-  if (directUrl) return `${API}/card-img?_v=2&url=${encodeURIComponent(directUrl)}`;
-  return `${API}/card-img?_v=2&name=${encodeURIComponent(name)}`;
+  if (directUrl) return `${API}/card-img?_v=3&url=${encodeURIComponent(directUrl)}`;
+  return `${API}/card-img?_v=3&name=${encodeURIComponent(name)}`;
 }
 
-function cardImg(name, directUrl) {
-  const src = proxiedCardUrl(directUrl || '', name);
+// Pick the correct proxy URL for a card.
+// When directUrl is present it IS the correct artwork (CR API iconUrls.medium):
+//   /cards/300/{hash}.png        → base card art
+//   /cardevolutions/300/{hash}.png → evolved card art
+//   /cardheroes/300/{hash}.png   → champion / hero variant art
+// For manually-typed names (no URL) the backend proxy picks the right CDN path.
+function _cardImgSrc(name, directUrl, _type) {
+  const url = directUrl || '';
+  if (url) {
+    // Always proxy the direct CR API URL — it is the authoritative artwork source
+    return `${API}/card-img?_v=3&url=${encodeURIComponent(url)}`;
+  }
+  // No URL (manually typed in matchup analyzer) — name-based lookup
+  return `${API}/card-img?_v=3&name=${encodeURIComponent(name)}`;
+}
+
+function cardImg(name, directUrl, isEvolved = false) {
+  const type = _cardType(name, directUrl || '', isEvolved);
+  const src  = _cardImgSrc(name, directUrl || '', type);
   const safe = name.replace(/'/g, '&#39;');
-  // Cards stored with a cardheroes/ URL are hero-level (evo=2).
-  // When the hero CDN art is unavailable the proxy falls back to base art,
-  // so we add a purple border + HERO badge to make the level visible.
-  const isHero = directUrl && directUrl.includes('/cardheroes/');
-  const badge  = isHero ? '<span class="bh-hero-badge">HERO</span>' : '';
-  return `<div class="bh-card-wrap${isHero ? ' is-hero' : ''}">` +
+  const classMap = { champ: 'is-champ', hero: 'is-hero', evolved: 'is-evolved' };
+  const badgeMap = {
+    champ:   '<span class="bh-champ-badge">CHAMP</span>',
+    hero:    '<span class="bh-hero-badge">HERO</span>',
+    evolved: '<span class="bh-evo-badge">EVO</span>',
+  };
+  const cls   = ['bh-card-wrap', classMap[type] || ''].filter(Boolean).join(' ');
+  const badge = badgeMap[type] || '';
+  return `<div class="${cls}">` +
     `<img class="bh-card-img" src="${src}" alt="${safe}" title="${safe}"` +
-    ` onerror="this.src='${API}/card-img?_v=2&name=${encodeURIComponent(name)}'">` +
+    ` onerror="this.src='${API}/card-img?_v=3&name=${encodeURIComponent(name)}'">` +
     badge +
     `</div>`;
 }
@@ -2128,8 +2251,10 @@ function timeAgo(isoString) {
 function renderBattle(b) {
   const playerDeck   = typeof b.player_deck  === 'string' ? JSON.parse(b.player_deck)  : (b.player_deck  || []);
   const opponentDeck = typeof b.opponent_deck === 'string' ? JSON.parse(b.opponent_deck) : (b.opponent_deck || []);
-  const playerImgs   = typeof b.player_deck_imgs  === 'string' ? JSON.parse(b.player_deck_imgs)  : (b.player_deck_imgs  || []);
-  const oppImgs      = typeof b.opp_deck_imgs      === 'string' ? JSON.parse(b.opp_deck_imgs)      : (b.opp_deck_imgs      || []);
+  const playerImgs    = typeof b.player_deck_imgs    === 'string' ? JSON.parse(b.player_deck_imgs)    : (b.player_deck_imgs    || []);
+  const oppImgs       = typeof b.opp_deck_imgs       === 'string' ? JSON.parse(b.opp_deck_imgs)       : (b.opp_deck_imgs       || []);
+  const playerEvolved = typeof b.player_deck_evolved === 'string' ? JSON.parse(b.player_deck_evolved) : (b.player_deck_evolved || []);
+  const oppEvolved    = typeof b.opp_deck_evolved    === 'string' ? JSON.parse(b.opp_deck_evolved)    : (b.opp_deck_evolved    || []);
 
   const isWin  = b.result === 'victory';
   const isDraw = b.crowns_earned === b.crowns_lost;
@@ -2154,8 +2279,8 @@ function renderBattle(b) {
   const oppPolBadge = (b.opponent_pol_rank && b.opponent_pol_rank <= 10000)
     ? `<span class="bh-pol-rank">#${b.opponent_pol_rank.toLocaleString()}</span>` : '';
 
-  const playerCards = playerDeck.slice(0, 8).map((name, i) => cardImg(name, playerImgs[i] || '')).join('');
-  const oppCards    = opponentDeck.slice(0, 8).map((name, i) => cardImg(name, oppImgs[i]   || '')).join('');
+  const playerCards = playerDeck.slice(0, 8).map((name, i) => cardImg(name, playerImgs[i] || '', playerEvolved[i] || false)).join('');
+  const oppCards    = opponentDeck.slice(0, 8).map((name, i) => cardImg(name, oppImgs[i]   || '', oppEvolved[i]    || false)).join('');
 
   // Store full battle object on a global registry so the button can pass it
   // without unsafe inline JSON encoding.
@@ -2216,7 +2341,12 @@ async function loadBattleHistory() {
     const r = await fetch(`${API}/battles/${encodeURIComponent(playerTag)}?limit=20`);
     if (!r.ok) throw new Error('fetch failed');
     const data = await r.json();
-    const battles = data.battles || [];
+    let battles = data.battles || [];
+
+    // Fall back to battles from last sync if DB returned nothing (unauthenticated users)
+    if (!battles.length && _syncedBattles.length) {
+      battles = _syncedBattles.slice(0, 20);
+    }
 
     const sub = document.getElementById('history-subtitle');
     if (sub) sub.textContent = `${battles.length} battles · ${playerTag}`;
@@ -2275,12 +2405,16 @@ async function analyzeFromHistory(b) {
       typeof b.opp_card_levels === 'string' ? JSON.parse(b.opp_card_levels) : (b.opp_card_levels || {})
     ));
 
-    const pImgs = typeof b.player_deck_imgs === 'string' ? JSON.parse(b.player_deck_imgs) : (b.player_deck_imgs || []);
-    const oImgs = typeof b.opp_deck_imgs    === 'string' ? JSON.parse(b.opp_deck_imgs)    : (b.opp_deck_imgs    || []);
-    _playerDeckImgs = pImgs;
-    _oppDeckImgs    = oImgs;
-    refreshDeckPreview('player-deck', 'player-deck-preview', pImgs);
-    refreshDeckPreview('opp-deck',    'opp-deck-preview',    oImgs);
+    const pImgs    = typeof b.player_deck_imgs    === 'string' ? JSON.parse(b.player_deck_imgs)    : (b.player_deck_imgs    || []);
+    const oImgs    = typeof b.opp_deck_imgs       === 'string' ? JSON.parse(b.opp_deck_imgs)       : (b.opp_deck_imgs       || []);
+    const pEvolved = typeof b.player_deck_evolved === 'string' ? JSON.parse(b.player_deck_evolved) : (b.player_deck_evolved || []);
+    const oEvolved = typeof b.opp_deck_evolved    === 'string' ? JSON.parse(b.opp_deck_evolved)    : (b.opp_deck_evolved    || []);
+    _playerDeckImgs    = pImgs;
+    _oppDeckImgs       = oImgs;
+    _playerDeckEvolved = pEvolved;
+    _oppDeckEvolved    = oEvolved;
+    refreshDeckPreview('player-deck', 'player-deck-preview', pImgs, pEvolved);
+    refreshDeckPreview('opp-deck',    'opp-deck-preview',    oImgs, oEvolved);
 
     document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
     document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
