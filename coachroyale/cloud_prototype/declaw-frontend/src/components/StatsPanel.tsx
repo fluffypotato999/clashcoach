@@ -1,14 +1,5 @@
 import { Card, CardContent } from '@/components/ui/card';
-import {
-  Trophy,
-  Swords,
-  Crown,
-  Shield,
-  Medal,
-  CreditCard,
-  Heart,
-  ArrowUpDown,
-} from 'lucide-react';
+import { Trophy, Swords, Crown, Shield, Medal, CreditCard, Heart, ArrowUpDown } from 'lucide-react';
 import type { PlayerData } from '@/lib/api';
 import type { LucideIcon } from 'lucide-react';
 
@@ -20,7 +11,13 @@ interface StatCardProps {
   iconColor?: string;
 }
 
-function StatCard({ icon: Icon, label, value, subtitle, iconColor = 'text-primary' }: StatCardProps) {
+function StatCard({
+  icon: Icon,
+  label,
+  value,
+  subtitle,
+  iconColor = 'text-primary',
+}: StatCardProps) {
   return (
     <Card className="glass-card border-border/50">
       <CardContent className="p-4">
@@ -33,9 +30,7 @@ function StatCard({ icon: Icon, label, value, subtitle, iconColor = 'text-primar
             <p className="text-lg font-bold text-foreground truncate">
               {typeof value === 'number' ? value.toLocaleString() : value}
             </p>
-            {subtitle && (
-              <p className="text-xs text-muted-foreground">{subtitle}</p>
-            )}
+            {subtitle && <p className="text-xs text-muted-foreground">{subtitle}</p>}
           </div>
         </div>
       </CardContent>
@@ -48,9 +43,10 @@ interface StatsPanelProps {
 }
 
 export function StatsPanel({ player }: StatsPanelProps) {
-  const winRate = player.wins + player.losses > 0
-    ? ((player.wins / (player.wins + player.losses)) * 100).toFixed(1)
-    : '0.0';
+  const winRate =
+    player.wins + player.losses > 0
+      ? ((player.wins / (player.wins + player.losses)) * 100).toFixed(1)
+      : '0.0';
 
   const totalCards = player.cards?.length ?? 0;
 
@@ -74,34 +70,21 @@ export function StatsPanel({ player }: StatsPanelProps) {
         value={player.threeCrownWins}
         iconColor="text-primary"
       />
-      <StatCard
-        icon={Shield}
-        label="War Wins"
-        value={player.warDayWins}
-        iconColor="text-chart-5"
-      />
+      <StatCard icon={Shield} label="War Wins" value={player.warDayWins} iconColor="text-chart-5" />
       <StatCard
         icon={Medal}
         label="Challenge Best"
         value={`${player.challengeMaxWins} wins`}
         subtitle={`${player.challengeCardsWon.toLocaleString()} cards won`}
       />
-      <StatCard
-        icon={CreditCard}
-        label="Cards Found"
-        value={totalCards}
-      />
+      <StatCard icon={CreditCard} label="Cards Found" value={totalCards} />
       <StatCard
         icon={Heart}
         label="Donations"
         value={player.donations}
         subtitle={`Received: ${player.donationsReceived.toLocaleString()}`}
       />
-      <StatCard
-        icon={ArrowUpDown}
-        label="Total Battles"
-        value={player.battleCount}
-      />
+      <StatCard icon={ArrowUpDown} label="Total Battles" value={player.battleCount} />
     </div>
   );
 }

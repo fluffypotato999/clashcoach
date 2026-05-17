@@ -18,37 +18,18 @@ const schema: Schema = {
 };
 
 const components: Components = {
-  h1: (props) => (
-    <h2 className="text-lg font-bold text-foreground mt-4 mb-2" {...props} />
-  ),
-  h2: (props) => (
-    <h2 className="text-lg font-bold text-foreground mt-4 mb-2" {...props} />
-  ),
-  h3: (props) => (
-    <h3 className="text-base font-bold text-foreground mt-4 mb-1" {...props} />
-  ),
-  h4: (props) => (
-    <h4 className="text-sm font-bold text-foreground mt-3 mb-1" {...props} />
-  ),
-  strong: (props) => (
-    <strong className="font-bold text-foreground" {...props} />
-  ),
+  h1: (props) => <h2 className="text-lg font-bold text-foreground mt-4 mb-2" {...props} />,
+  h2: (props) => <h2 className="text-lg font-bold text-foreground mt-4 mb-2" {...props} />,
+  h3: (props) => <h3 className="text-base font-bold text-foreground mt-4 mb-1" {...props} />,
+  h4: (props) => <h4 className="text-sm font-bold text-foreground mt-3 mb-1" {...props} />,
+  strong: (props) => <strong className="font-bold text-foreground" {...props} />,
   em: (props) => <em className="italic text-foreground/90" {...props} />,
-  ul: (props) => (
-    <ul className="list-disc ml-4 space-y-1 my-2 text-sm" {...props} />
-  ),
-  ol: (props) => (
-    <ol className="list-decimal ml-4 space-y-1 my-2 text-sm" {...props} />
-  ),
+  ul: (props) => <ul className="list-disc ml-4 space-y-1 my-2 text-sm" {...props} />,
+  ol: (props) => <ol className="list-decimal ml-4 space-y-1 my-2 text-sm" {...props} />,
   li: (props) => <li className="text-sm" {...props} />,
-  p: (props) => (
-    <p className="text-sm leading-relaxed my-2" {...props} />
-  ),
+  p: (props) => <p className="text-sm leading-relaxed my-2" {...props} />,
   code: (props) => (
-    <code
-      className="rounded bg-secondary/60 px-1 py-0.5 text-xs font-mono"
-      {...props}
-    />
+    <code className="rounded bg-secondary/60 px-1 py-0.5 text-xs font-mono" {...props} />
   ),
   pre: (props) => (
     <pre
@@ -77,14 +58,9 @@ const components: Components = {
     </div>
   ),
   th: (props) => (
-    <th
-      className="border border-border/50 px-2 py-1 text-left font-semibold"
-      {...props}
-    />
+    <th className="border border-border/50 px-2 py-1 text-left font-semibold" {...props} />
   ),
-  td: (props) => (
-    <td className="border border-border/50 px-2 py-1" {...props} />
-  ),
+  td: (props) => <td className="border border-border/50 px-2 py-1" {...props} />,
   hr: () => <hr className="border-border/50 my-3" />,
 };
 
@@ -104,11 +80,7 @@ interface MarkdownSafeProps {
  */
 export function MarkdownSafe({ children, className }: MarkdownSafeProps) {
   return (
-    <div
-      className={
-        className ?? 'text-sm text-foreground/90 leading-relaxed'
-      }
-    >
+    <div className={className ?? 'text-sm text-foreground/90 leading-relaxed'}>
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         rehypePlugins={[[rehypeSanitize, schema]]}

@@ -29,7 +29,7 @@ export function useSubscription() {
     let cancelled = false;
 
     getSubscriptionStatus(user.id)
-      .then(data => {
+      .then((data) => {
         if (!cancelled) {
           setBackendResult({ tier: data.tier, limits: data.limits, fetched: true });
         }
@@ -40,7 +40,9 @@ export function useSubscription() {
         }
       });
 
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, [user, profile]);
 
   // Derive all state synchronously from props + backend result

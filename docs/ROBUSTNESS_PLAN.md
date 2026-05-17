@@ -30,7 +30,9 @@ Each phase is shipped as small, independently reviewable PRs on the
 - **P0.3** Pre-commit alignment: keep existing hooks, extend bandit
   to the cloud backend, add local `eslint`/`prettier` hooks for the
   frontend and worker (they only run on staged files, so no
-  format-the-world commit).
+  format-the-world commit). **Done:** Prettier + `eslint-config-prettier`,
+  `npm run format` / `format:check`, CI runs `format:check` on both
+  packages.
 
 ## Phase 1 — Environment & configuration cleanup
 
@@ -38,11 +40,18 @@ Each phase is shipped as small, independently reviewable PRs on the
   move the hard-coded worker URL and API base into
   `VITE_AI_WORKER_URL` / `VITE_API_BASE_URL` with the current values
   as fallbacks. Dev-only `console.error` if `VITE_SUPABASE_*`
-  placeholders are detected.
+  placeholders are detected. **Done:** `.env.example`, `vite-env.d.ts`,
+  `api.ts` reads `VITE_*` with previous defaults; `supabase.ts` warns
+  in `MODE === 'development'` when template Supabase values are used.
 - **P1.2** Backend `validate_config()` logging missing keys at
-  startup (non-fatal). `.env.example` for `declaw-backend`.
+  startup (non-fatal). `.env.example` for `declaw-backend`. **Done:**
+  `validate_config()` in `config.py` + call from `create_app()`;
+  `.env.example` documents keys.
 - **P1.3** Move `ALLOWED_ORIGINS` in the Worker to `wrangler.toml`
-  `[vars]`; add `[env.staging]` / `[env.production]` stanzas.
+  `[vars]`; add `[env.staging]` / `[env.production]` stanzas. **Done:**
+  `wrangler.toml` `[vars]` + env blocks; `index.js` parses
+  `env.ALLOWED_ORIGINS` (comma-separated) with safe defaults including
+  `coachroyale.gg`.
 
 ## Phase 2 — Observability
 

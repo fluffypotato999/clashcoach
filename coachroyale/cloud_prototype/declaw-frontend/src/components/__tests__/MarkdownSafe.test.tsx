@@ -9,17 +9,13 @@ describe('MarkdownSafe — formatting parity', () => {
   });
 
   it('renders **bold** and *italic*', () => {
-    const { container } = render(
-      <MarkdownSafe>Some **bold** and *italic* text</MarkdownSafe>,
-    );
+    const { container } = render(<MarkdownSafe>Some **bold** and *italic* text</MarkdownSafe>);
     expect(container.querySelector('strong')?.textContent).toBe('bold');
     expect(container.querySelector('em')?.textContent).toBe('italic');
   });
 
   it('renders headings (## and ###)', () => {
-    const { container } = render(
-      <MarkdownSafe>{'## Title\n\n### Subtitle'}</MarkdownSafe>,
-    );
+    const { container } = render(<MarkdownSafe>{'## Title\n\n### Subtitle'}</MarkdownSafe>);
     const h2 = container.querySelector('h2');
     const h3 = container.querySelector('h3');
     expect(h2?.textContent).toBe('Title');
@@ -39,14 +35,11 @@ describe('MarkdownSafe — formatting parity', () => {
       <MarkdownSafe>{'Inline `code` and\n\n```\nblock\n```'}</MarkdownSafe>,
     );
     expect(container.querySelector('code')?.textContent).toBe('code');
-    expect(container.querySelector('pre code')?.textContent?.trim()).toBe(
-      'block',
-    );
+    expect(container.querySelector('pre code')?.textContent?.trim()).toBe('block');
   });
 
   it('renders GFM tables', () => {
-    const md =
-      '| a | b |\n| - | - |\n| 1 | 2 |';
+    const md = '| a | b |\n| - | - |\n| 1 | 2 |';
     const { container } = render(<MarkdownSafe>{md}</MarkdownSafe>);
     expect(container.querySelector('table')).not.toBeNull();
     expect(container.querySelectorAll('th').length).toBe(2);
@@ -54,9 +47,7 @@ describe('MarkdownSafe — formatting parity', () => {
   });
 
   it('renders safe anchor with rel=noopener and target=_blank', () => {
-    const { container } = render(
-      <MarkdownSafe>[safe](https://example.com)</MarkdownSafe>,
-    );
+    const { container } = render(<MarkdownSafe>[safe](https://example.com)</MarkdownSafe>);
     const a = container.querySelector('a');
     expect(a?.getAttribute('href')).toBe('https://example.com');
     expect(a?.getAttribute('rel')).toMatch(/noopener/);
@@ -67,9 +58,7 @@ describe('MarkdownSafe — formatting parity', () => {
 describe('MarkdownSafe — injection defenses (cr-8cl)', () => {
   it('strips raw <script> tags', () => {
     const { container } = render(
-      <MarkdownSafe>
-        {'Player name: </script><script>window.__pwn = 1</script>'}
-      </MarkdownSafe>,
+      <MarkdownSafe>{'Player name: </script><script>window.__pwn = 1</script>'}</MarkdownSafe>,
     );
     expect(container.querySelector('script')).toBeNull();
     expect((window as unknown as { __pwn?: number }).__pwn).toBeUndefined();
@@ -77,18 +66,14 @@ describe('MarkdownSafe — injection defenses (cr-8cl)', () => {
 
   it('strips <img onerror> injections', () => {
     const { container } = render(
-      <MarkdownSafe>
-        {'Name: <img src=x onerror="window.__pwn2 = 1">'}
-      </MarkdownSafe>,
+      <MarkdownSafe>{'Name: <img src=x onerror="window.__pwn2 = 1">'}</MarkdownSafe>,
     );
     expect(container.querySelector('img')).toBeNull();
     expect((window as unknown as { __pwn2?: number }).__pwn2).toBeUndefined();
   });
 
   it('drops javascript: URLs from anchors', () => {
-    const { container } = render(
-      <MarkdownSafe>{'[click me](javascript:alert(1))'}</MarkdownSafe>,
-    );
+    const { container } = render(<MarkdownSafe>{'[click me](javascript:alert(1))'}</MarkdownSafe>);
     const a = container.querySelector('a');
     // rehype-sanitize either strips the href entirely or rewrites
     // it away from the javascript: scheme — both are acceptable.
@@ -115,9 +100,7 @@ describe('MarkdownSafe — injection defenses (cr-8cl)', () => {
 
   it('strips <iframe> even when wrapped in a paragraph', () => {
     const { container } = render(
-      <MarkdownSafe>
-        {'See this: <iframe src="https://evil.example"></iframe>'}
-      </MarkdownSafe>,
+      <MarkdownSafe>{'See this: <iframe src="https://evil.example"></iframe>'}</MarkdownSafe>,
     );
     expect(container.querySelector('iframe')).toBeNull();
   });

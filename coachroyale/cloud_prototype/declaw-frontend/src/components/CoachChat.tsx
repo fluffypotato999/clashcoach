@@ -32,14 +32,17 @@ export function CoachChat({ playerTag }: CoachChatProps) {
     if (!question || loading) return;
 
     setInput('');
-    setMessages(prev => [...prev, { role: 'user', text: question }]);
+    setMessages((prev) => [...prev, { role: 'user', text: question }]);
     setLoading(true);
 
     try {
       const data = await askCoachQuestion(playerTag, question);
-      setMessages(prev => [...prev, { role: 'coach', text: data.answer }]);
+      setMessages((prev) => [...prev, { role: 'coach', text: data.answer }]);
     } catch {
-      setMessages(prev => [...prev, { role: 'coach', text: 'Sorry, I had trouble answering. Please try again.' }]);
+      setMessages((prev) => [
+        ...prev,
+        { role: 'coach', text: 'Sorry, I had trouble answering. Please try again.' },
+      ]);
     } finally {
       setLoading(false);
     }
@@ -156,7 +159,9 @@ export function CoachChat({ playerTag }: CoachChatProps) {
           <Input
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter') handleSend(); }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') handleSend();
+            }}
             placeholder="Ask your coach..."
             className="bg-secondary/30 border-border/40 text-sm"
             disabled={loading}

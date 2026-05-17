@@ -26,19 +26,12 @@ export function normalizePlayerTag(tag: string): string {
  * found in either side (malformed battle). Callers should skip
  * such records.
  */
-export function resolvePlayerSide(
-  battle: Battle,
-  playerTag: string,
-): BattleSides | null {
+export function resolvePlayerSide(battle: Battle, playerTag: string): BattleSides | null {
   const needle = normalizePlayerTag(playerTag);
   if (!needle) return null;
 
-  const isOnTeam = battle.team.some(
-    (p) => normalizePlayerTag(p.tag) === needle,
-  );
-  const isOnOpponent = battle.opponent.some(
-    (p) => normalizePlayerTag(p.tag) === needle,
-  );
+  const isOnTeam = battle.team.some((p) => normalizePlayerTag(p.tag) === needle);
+  const isOnOpponent = battle.opponent.some((p) => normalizePlayerTag(p.tag) === needle);
   if (!isOnTeam && !isOnOpponent) return null;
 
   const teamSide = isOnTeam ? battle.team : battle.opponent;

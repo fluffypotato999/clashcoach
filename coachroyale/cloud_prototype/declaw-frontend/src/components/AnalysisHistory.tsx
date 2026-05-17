@@ -17,7 +17,11 @@ export function AnalysisHistory({ playerTag }: Props) {
   const [expanded, setExpanded] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!user) { setHistory([]); setLoading(false); return; }
+    if (!user) {
+      setHistory([]);
+      setLoading(false);
+      return;
+    }
     async function load() {
       try {
         const data = await getAnalysisHistory(playerTag, 10);
@@ -58,15 +62,23 @@ export function AnalysisHistory({ playerTag }: Props) {
 
   return (
     <div className="space-y-2 mt-4">
-      <h3 className="text-sm font-medium text-muted-foreground uppercase tracking-wider">Past Analyses</h3>
-      {history.map(h => {
+      <h3 className="text-sm font-medium text-muted-foreground uppercase tracking-wider">
+        Past Analyses
+      </h3>
+      {history.map((h) => {
         const Icon = typeIcon[h.analysis_type] || Brain;
         return (
-          <Card key={h.id} className="p-3 bg-card/50 cursor-pointer hover:bg-card transition-colors" onClick={() => setExpanded(expanded === h.id ? null : h.id)}>
+          <Card
+            key={h.id}
+            className="p-3 bg-card/50 cursor-pointer hover:bg-card transition-colors"
+            onClick={() => setExpanded(expanded === h.id ? null : h.id)}
+          >
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Icon className="w-4 h-4 text-primary" />
-                <Badge variant="secondary" className="text-xs">{typeLabel[h.analysis_type] || h.analysis_type}</Badge>
+                <Badge variant="secondary" className="text-xs">
+                  {typeLabel[h.analysis_type] || h.analysis_type}
+                </Badge>
                 <span className="text-xs text-muted-foreground">{h.player_tag}</span>
               </div>
               <div className="flex items-center gap-1 text-xs text-muted-foreground">
