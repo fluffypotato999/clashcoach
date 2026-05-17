@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ClashCoach Pipeline</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div id="app">
+    <nav id="sidebar">
+      <div class="logo">Clash<span>Coach</span></div>
+      <ul class="nav-items" id="nav">
+        <li data-view="overview" class="active">
+          <span class="nav-icon">⬡</span> Overview
+        </li>
+        <li data-view="pairs">
+          <span class="nav-icon">◈</span> CoT Pairs
+        </li>
+        <li data-view="ingest">
+          <span class="nav-icon">↓</span> Ingest
+        </li>
+        <li data-view="training">
+          <span class="nav-icon">◎</span> Training
+        </li>
+        <li data-view="logs">
+          <span class="nav-icon">≡</span> Logs
+        </li>
+      </ul>
+    </nav>
+    <main id="content"></main>
+  </div>
+
+  <!-- Edit Pair Modal -->
+  <div id="edit-modal" class="modal-overlay hidden">
+    <div class="modal-box">
+      <div class="modal-header">
+        <span class="modal-title">Edit Pair <span id="modal-pair-idx"></span></span>
+        <button class="modal-close" id="modal-close-btn">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label class="form-label" for="edit-question">Question</label>
+          <textarea class="form-control" id="edit-question" rows="4"></textarea>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="edit-think">Think (CoT reasoning)</label>
+          <textarea class="form-control" id="edit-think" rows="8"></textarea>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="edit-answer">Answer</label>
+          <textarea class="form-control" id="edit-answer" rows="5"></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-cancel" id="modal-cancel-btn">Cancel</button>
+        <button class="btn-save" id="modal-save-btn">Save Changes</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast container -->
+  <div id="toast-container"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

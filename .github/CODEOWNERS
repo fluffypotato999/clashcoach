@@ -1,0 +1,13 @@
+# Default owners for everything in the repo.
+*                                   @declawdad-oss
+
+# Web app
+/coachroyale/                       @declawdad-oss
+/coachroyale/cloud_prototype/declaw-frontend/    @declawdad-oss
+/coachroyale/cloud_prototype/declaw-backend/     @declawdad-oss
+/coachroyale/cloud_prototype/declaw-ai-worker/   @declawdad-oss
+/coachroyale/cloud_prototype/supabase/           @declawdad-oss
+
+# CI / ops
+/.github/                           @declawdad-oss
+/docs/                              @declawdad-oss

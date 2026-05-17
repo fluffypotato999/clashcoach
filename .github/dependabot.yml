@@ -1,0 +1,42 @@
+version: 2
+updates:
+  # GitHub Actions
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    labels: [dependencies, ci]
+
+  # Python backend (Flask API)
+  - package-ecosystem: pip
+    directory: /coachroyale/cloud_prototype/declaw-backend
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    labels: [dependencies, backend]
+
+  # Frontend (Vite + React)
+  - package-ecosystem: npm
+    directory: /coachroyale/cloud_prototype/declaw-frontend
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    labels: [dependencies, frontend]
+    groups:
+      react:
+        patterns: ["react", "react-dom", "@types/react*"]
+      tailwind:
+        patterns: ["tailwindcss", "@tailwindcss/*", "tw-animate-css"]
+      testing:
+        patterns: ["vitest", "@testing-library/*", "jsdom"]
+      eslint:
+        patterns: ["eslint", "eslint-*", "typescript-eslint", "@eslint/*"]
+
+  # Cloudflare Worker
+  - package-ecosystem: npm
+    directory: /coachroyale/cloud_prototype/declaw-ai-worker
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    labels: [dependencies, worker]

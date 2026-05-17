@@ -54,6 +54,31 @@
     .titlebar-status { position: absolute; right: 16px; font-size: 11px; color: var(--text3); display: flex; align-items: center; gap: 6px; }
     .status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); animation: pulse 2s infinite; }
     @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.4} }
+    .auth-header-area { position: absolute; right: 160px; display: flex; align-items: center; gap: 8px; }
+    .auth-header-btn {
+      display: flex; align-items: center; gap: 7px;
+      padding: 5px 13px; border-radius: 7px; border: none;
+      font-size: 12px; font-weight: 600; cursor: pointer;
+      transition: opacity 0.18s, transform 0.15s;
+    }
+    .auth-header-btn:hover { opacity: 0.85; transform: translateY(-1px); }
+    .auth-header-btn-discord { background: #5865F2; color: #fff; }
+    .auth-header-btn-google  { background: #fff;    color: #1E293B; }
+    .auth-header-user { font-size: 11px; color: var(--text2); display: flex; align-items: center; gap: 7px; }
+    .auth-header-avatar { width: 22px; height: 22px; border-radius: 50%; background: var(--gold); color: #0A0A0F; font-size: 10px; font-weight: 800; display: flex; align-items: center; justify-content: center; }
+    .auth-header-signout { font-size: 10px; color: var(--text3); cursor: pointer; text-decoration: underline; }
+    .auth-header-signout:hover { color: var(--text2); }
+    /* Login prompt modal */
+    #login-prompt { position: fixed; inset: 0; z-index: 9998; background: rgba(10,10,15,0.82); display: flex; align-items: center; justify-content: center; }
+    #login-prompt.hidden { display: none; }
+    .login-prompt-card {
+      background: #111119; border: 1px solid #2A2A40; border-radius: 14px;
+      padding: 36px 32px; max-width: 340px; width: 100%; text-align: center;
+    }
+    .login-prompt-title { font-size: 16px; font-weight: 700; margin-bottom: 6px; }
+    .login-prompt-sub { font-size: 12px; color: var(--text3); margin-bottom: 24px; }
+    .login-prompt-close { margin-top: 16px; font-size: 11px; color: var(--text3); cursor: pointer; }
+    .login-prompt-close:hover { color: var(--text2); }
 
     /* ── Layout ── */
     .app { display: flex; flex: 1; overflow: hidden; }
@@ -82,7 +107,7 @@
     .profile-sub  { font-size: 11px; color: var(--gold); margin-top: 2px; }
     .profile-rank { font-size: 10px; color: var(--text3); margin-top: 1px; }
 
-    nav { flex: 1; padding: 8px 0; }
+    nav { flex: 1; padding: 8px 0; overflow-y: auto; min-height: 0; }
     .nav-item {
       display: flex; align-items: center; gap: 10px;
       padding: 10px 16px; cursor: pointer;
@@ -94,16 +119,140 @@
     .nav-item.active { background: var(--gold-dim); color: var(--gold); border-left-color: var(--gold); }
     .nav-icon { font-size: 16px; width: 20px; text-align: center; }
 
-    .sidebar-footer {
-      padding: 12px;
-      border-top: 1px solid var(--border);
+
+    /* ── Battle History ── */
+    .battle-history-scroll {
+      flex: 1; overflow-y: scroll; padding: 16px;
+      display: flex; flex-direction: column; gap: 8px;
     }
-    .tier-badge {
-      background: var(--gold-dim); border: 1px solid var(--gold);
-      border-radius: 8px; padding: 8px 12px; text-align: center;
+    .battle-history-scroll::-webkit-scrollbar { width: 8px; }
+    .battle-history-scroll::-webkit-scrollbar-track { background: var(--bg2); border-radius: 4px; }
+    .battle-history-scroll::-webkit-scrollbar-thumb { background: #3a3a58; border-radius: 4px; }
+    .battle-history-scroll::-webkit-scrollbar-thumb:hover { background: #4e4e70; }
+
+    /* Main battle row — horizontal: left panel + decks */
+    .bh-card {
+      background: var(--bg2); border-radius: 10px;
+      border: 1px solid var(--border); transition: border-color .15s;
+      display: flex; flex-direction: row;
+      width: 100%;
+    }
+    .bh-card:hover { border-color: #3a3a55; }
+
+    /* Coloured left accent strip */
+    .bh-card.bh-card-win  { border-left: 3px solid var(--green); }
+    .bh-card.bh-card-loss { border-left: 3px solid var(--red);   }
+    .bh-card.bh-card-draw { border-left: 3px solid #FFC107;      }
+
+    /* Left result panel */
+    .bh-left {
+      width: 88px; flex-shrink: 0;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      padding: 12px 8px; gap: 4px;
+      border-right: 1px solid var(--border);
+    }
+    .bh-result-badge {
+      font-size: 10px; font-weight: 800; letter-spacing: 1px;
+      padding: 3px 8px; border-radius: 5px; width: 100%; text-align: center;
+    }
+    .bh-win  { background: rgba(76,175,80,.18);  color: var(--green); }
+    .bh-loss { background: rgba(244,67,54,.18);  color: var(--red);   }
+    .bh-draw { background: rgba(255,193,7,.18);  color: #FFC107;      }
+
+    .bh-score {
+      font-size: 20px; font-weight: 800; color: var(--text);
+      line-height: 1.1; letter-spacing: 1px;
+    }
+    .bh-score-sub {
+      font-size: 9px; color: var(--text3); letter-spacing: .5px;
+    }
+    .bh-trophy {
+      font-size: 12px; font-weight: 700;
+      margin-top: 2px;
+    }
+    .bh-time  { font-size: 10px; color: var(--text3); text-align: center; }
+    .bh-mode  {
+      font-size: 9px; color: var(--text3); background: var(--bg3);
+      padding: 2px 6px; border-radius: 4px; text-align: center;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 76px;
+    }
+
+    /* Right deck section */
+    .bh-right {
+      flex: 1; display: flex; flex-direction: column;
+      padding: 8px 12px; gap: 5px;
+    }
+
+    .bh-deck-block { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+    .bh-player-label {
+      font-size: 11px; font-weight: 600; letter-spacing: .4px;
+      display: flex; align-items: center; gap: 5px;
+    }
+    .bh-player-label.you  { color: var(--gold);  }
+    .bh-player-label.opp  { color: #fff; }
+    .bh-player-trophies { font-size: 13px; color: var(--text3); font-weight: 400; }
+    .bh-opp-link { cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+    .bh-opp-link:hover { opacity: .75; }
+    .bh-pol-rank { font-size: 15px; font-weight: 700; color: #a855f7; background: rgba(168,85,247,.12); padding: 1px 6px; border-radius: 4px; }
+
+    .bh-cards {
+      display: flex; gap: 4px; flex-wrap: nowrap; width: 100%;
+    }
+    .bh-card-wrap { position: relative; flex: 1; min-width: 0; }
+    .bh-card-wrap:hover { z-index: 10; }
+    .bh-card-img {
+      width: 100%; aspect-ratio: 5 / 6; border-radius: 6px; object-fit: cover;
+      background: var(--bg3); display: block;
+      border: 1px solid rgba(255,255,255,.10);
+      transition: transform .15s;
+    }
+    .bh-card-wrap:hover .bh-card-img { transform: scale(1.08); }
+
+    /* Hero card indicator — purple glow when hero CDN art unavailable */
+    .bh-card-wrap.is-hero .bh-card-img {
+      border-color: #a855f7;
+      box-shadow: 0 0 7px rgba(168,85,247,.6), inset 0 0 0 1px rgba(168,85,247,.3);
+    }
+    .bh-hero-badge {
+      position: absolute; bottom: 3px; left: 50%; transform: translateX(-50%);
+      background: rgba(168,85,247,.85); color: #fff;
+      font-size: 8px; font-weight: 800; letter-spacing: .6px;
+      padding: 1px 4px; border-radius: 3px; pointer-events: none;
+      white-space: nowrap; text-shadow: none;
+    }
+
+
+    /* Divider between the two decks */
+    .bh-vs-divider {
+      display: flex; align-items: center; gap: 8px;
+    }
+    .bh-vs-divider::before, .bh-vs-divider::after {
+      content: ''; flex: 1; height: 1px; background: var(--border);
+    }
+    .bh-vs-text {
+      font-size: 9px; font-weight: 800; color: var(--text3); letter-spacing: 1.5px;
+    }
+
+    /* Analyze button — bottom right of the right panel */
+    .bh-footer {
+      display: flex; align-items: center; justify-content: flex-end;
+      margin-top: 2px;
+    }
+    .bh-analyze-btn {
       font-size: 11px; color: var(--gold);
+      border: 1px solid rgba(245,166,35,.35); background: var(--gold-dim);
+      border-radius: 7px; padding: 4px 12px; cursor: pointer; flex-shrink: 0;
+      transition: background .15s; white-space: nowrap;
     }
-    .tier-badge strong { display: block; font-size: 12px; margin-bottom: 2px; }
+    .bh-analyze-btn:hover { background: rgba(245,166,35,.22); }
+
+    /* Loading skeleton */
+    .bh-skeleton {
+      background: linear-gradient(90deg, var(--bg2) 25%, var(--bg3) 50%, var(--bg2) 75%);
+      background-size: 200% 100%; animation: shimmer 1.4s infinite;
+      border-radius: 10px; height: 130px;
+    }
+    @keyframes shimmer { 0%{background-position:200% 0} 100%{background-position:-200% 0} }
 
     /* ── Main panel ── */
     .main { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
@@ -127,20 +276,6 @@
     .white { color: var(--text);  }
     .red   { color: var(--red);   }
 
-    .meta-card {
-      background: var(--bg2); border: 1px solid var(--border); border-radius: 12px;
-      padding: 16px; display: flex; align-items: center; gap: 16px;
-    }
-    .meta-info { flex: 1; }
-    .meta-label { font-size: 9px; color: var(--text3); letter-spacing: 1.2px; margin-bottom: 6px; }
-    .meta-headline { font-size: 14px; font-weight: 700; margin-bottom: 4px; }
-    .meta-insight { font-size: 12px; color: var(--green); }
-    .meta-score-box {
-      background: var(--gold-dim); border-radius: 10px; padding: 12px 18px;
-      text-align: center; color: var(--gold);
-    }
-    .meta-score-num { font-size: 28px; font-weight: 800; }
-    .meta-score-label { font-size: 9px; letter-spacing: 1px; }
 
     .section-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
     .section-title { font-size: 10px; color: var(--text3); letter-spacing: 1.2px; }
@@ -165,64 +300,6 @@
     }
     .btn-analyze:hover { background: rgba(245,166,35,.25); }
 
-    /* ── COACH CHAT ── */
-    .chat-header {
-      padding: 14px 20px; border-bottom: 1px solid var(--border);
-      background: var(--bg2); display: flex; align-items: center; gap: 12px; flex-shrink: 0;
-    }
-    .coach-avatar { width: 36px; height: 36px; border-radius: 50%; background: var(--gold); display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 12px; color: #000; flex-shrink: 0; }
-    .coach-name { font-size: 14px; font-weight: 700; }
-    .coach-status { font-size: 11px; color: var(--green); display: flex; align-items: center; gap: 5px; margin-top: 2px; }
-    .coach-status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); }
-    .model-tag { margin-left: auto; font-size: 10px; color: var(--text3); background: var(--bg3); padding: 3px 8px; border-radius: 10px; }
-
-    .messages { flex: 1; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 14px; }
-    .msg { display: flex; gap: 10px; max-width: 80%; }
-    .msg.user { align-self: flex-end; flex-direction: row-reverse; }
-    .msg.assistant { align-self: flex-start; }
-    .msg-avatar { width: 30px; height: 30px; border-radius: 50%; background: var(--gold); display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 800; color: #000; flex-shrink: 0; margin-top: 2px; }
-    .msg-body { display: flex; flex-direction: column; gap: 3px; }
-    .msg-name { font-size: 10px; color: var(--text3); }
-    .msg.user .msg-name { text-align: right; }
-    .msg-bubble {
-      padding: 11px 14px; border-radius: 12px;
-      font-size: 13.5px; line-height: 1.55;
-    }
-    .msg.user .msg-bubble { background: var(--gold); color: #000; font-weight: 500; }
-    .msg.assistant .msg-bubble {
-      background: var(--bg3); border-left: 3px solid var(--gold);
-      color: var(--text2);
-    }
-    .typing { display: flex; align-items: center; gap: 5px; padding: 12px 14px; background: var(--bg3); border-radius: 12px; border-left: 3px solid var(--gold); }
-    .typing span { width: 7px; height: 7px; border-radius: 50%; background: var(--gold); animation: blink 1.2s infinite; }
-    .typing span:nth-child(2){ animation-delay:.2s }
-    .typing span:nth-child(3){ animation-delay:.4s }
-    @keyframes blink { 0%,100%{opacity:.2} 50%{opacity:1} }
-
-    .chips { padding: 10px 20px; display: flex; gap: 8px; flex-wrap: wrap; border-top: 1px solid var(--border); background: var(--bg2); flex-shrink: 0; }
-    .chip {
-      font-size: 12px; color: var(--gold); border: 1px solid rgba(245,166,35,.4);
-      background: var(--gold-dim); border-radius: 16px; padding: 5px 12px;
-      cursor: pointer; transition: background .15s;
-    }
-    .chip:hover { background: rgba(245,166,35,.22); }
-
-    .input-bar { display: flex; align-items: flex-end; gap: 10px; padding: 12px 20px; border-top: 1px solid var(--border); background: var(--bg); flex-shrink: 0; }
-    .input-bar textarea {
-      flex: 1; background: var(--bg3); border: 1px solid var(--border);
-      border-radius: 12px; padding: 10px 14px; color: var(--text);
-      font-size: 13.5px; resize: none; outline: none; min-height: 42px; max-height: 120px;
-      font-family: inherit; line-height: 1.5;
-      transition: border-color .15s;
-    }
-    .input-bar textarea:focus { border-color: var(--gold); }
-    .input-bar textarea::placeholder { color: var(--text3); }
-    .send-btn {
-      width: 40px; height: 40px; border-radius: 50%; background: var(--gold);
-      border: none; cursor: pointer; display: flex; align-items: center; justify-content: center;
-      font-size: 18px; color: #000; flex-shrink: 0; transition: opacity .15s;
-    }
-    .send-btn:disabled { opacity: .4; cursor: not-allowed; }
 
     /* ── BATTLE ANALYZER ── */
     .analyzer-body { flex: 1; overflow-y: auto; padding: 24px; display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-content: start; }
@@ -240,6 +317,36 @@
     }
     .form-group input:focus, .form-group select:focus { border-color: var(--gold); }
     .form-group select option { background: var(--bg3); }
+
+    /* Deck image preview in Matchup Analyzer */
+    .deck-preview {
+      display: flex; gap: 5px; flex-wrap: nowrap;
+      padding: 10px 0 8px; min-height: 96px; align-items: flex-end;
+    }
+    .dp-card-wrap { position: relative; display: inline-block; flex-shrink: 0; }
+    .dp-card-wrap:hover { z-index: 10; }
+    .deck-preview-img {
+      width: 64px; height: 80px; border-radius: 7px; object-fit: cover;
+      background: var(--bg3); display: block;
+      border: 1.5px solid rgba(255,255,255,.1);
+      transition: transform .15s;
+    }
+    .dp-card-wrap:hover .deck-preview-img { transform: scale(1.15); }
+    .dp-card-wrap.is-hero .deck-preview-img {
+      border-color: #a855f7;
+      box-shadow: 0 0 6px rgba(168,85,247,.55), inset 0 0 0 1px rgba(168,85,247,.25);
+    }
+    .dp-hero-badge {
+      position: absolute; bottom: 2px; left: 50%; transform: translateX(-50%);
+      background: rgba(168,85,247,.85); color: #fff;
+      font-size: 7px; font-weight: 800; letter-spacing: .5px;
+      padding: 1px 3px; border-radius: 3px; pointer-events: none; white-space: nowrap;
+    }
+    .deck-preview-slot {
+      width: 64px; height: 80px; border-radius: 7px; flex-shrink: 0;
+      background: var(--bg3); border: 1px dashed var(--border);
+    }
+
     .analyze-btn {
       width: 100%; padding: 12px; background: var(--gold); color: #000;
       border: none; border-radius: 10px; font-size: 14px; font-weight: 700;
@@ -248,12 +355,54 @@
     .analyze-btn:hover { opacity: .88; }
     .analyze-btn:disabled { opacity: .4; cursor: not-allowed; }
 
+    .progress-container {
+      width: 100%; background: var(--bg3); border-radius: 6px; height: 5px;
+      overflow: hidden; display: none; margin-top: 10px;
+    }
+    @keyframes progress-fill {
+      0%   { width: 0%; }
+      60%  { width: 80%; }
+      100% { width: 95%; }
+    }
+    .progress-bar {
+      height: 100%; background: var(--gold); border-radius: 6px; width: 0%;
+    }
+    .progress-bar.animating {
+      animation: progress-fill 28s cubic-bezier(0.1, 0.6, 0.4, 1) forwards;
+    }
+    .progress-bar.complete {
+      width: 100% !important; animation: none; transition: width .25s ease;
+    }
+
     .report-card {
       background: var(--bg2); border: 1px solid var(--border); border-radius: 12px; padding: 20px;
       display: flex; flex-direction: column; gap: 12px;
     }
     .report-card h3 { font-size: 13px; font-weight: 700; color: var(--gold); margin-bottom: 4px; }
     .report-empty { color: var(--text3); font-size: 13px; margin-top: 20px; text-align: center; }
+
+    .feedback-section {
+      margin-top: 12px; border-top: 1px solid var(--border); padding-top: 14px;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .feedback-label {
+      font-size: 13px; font-weight: 700; color: var(--text2);
+    }
+    .feedback-textarea {
+      width: 100%; min-height: 72px; background: var(--bg3); border: 1px solid var(--border);
+      border-radius: 8px; color: var(--text1); font-size: 13px; padding: 10px 12px;
+      resize: vertical; box-sizing: border-box; font-family: inherit; line-height: 1.5;
+    }
+    .feedback-textarea:focus { outline: none; border-color: var(--gold); }
+    .feedback-textarea::placeholder { color: var(--text3); }
+    .feedback-row { display: flex; gap: 8px; align-items: center; }
+    .feedback-submit {
+      padding: 10px 22px; background: var(--green); border: none;
+      border-radius: 8px; color: #000; font-size: 14px; font-weight: 700;
+      cursor: pointer; transition: opacity .15s; white-space: nowrap;
+    }
+    .feedback-submit:hover { opacity: .85; }
+    .feedback-thanks { font-size: 12px; color: var(--green); display: none; }
 
     .report-section {
       background: var(--bg3); border-radius: 8px; padding: 12px 14px;
@@ -272,6 +421,68 @@
     .score-label { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 6px; }
     .score-bar-bg { background: var(--bg4); border-radius: 6px; height: 10px; overflow: hidden; }
     .score-bar-fill { height: 100%; border-radius: 6px; background: var(--gold); transition: width .8s ease; }
+
+    /* ── Model Settings panel (matchup tab) ── */
+    .model-settings {
+      border: 1px solid var(--border); border-radius: 10px;
+      background: var(--bg2); overflow: hidden; margin-bottom: 14px;
+    }
+    .model-settings-header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 10px 14px; cursor: pointer; user-select: none;
+      transition: background .15s;
+    }
+    .model-settings-header:hover { background: var(--bg3); }
+    .model-settings-title { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; color: var(--text2); }
+    .model-settings-badge {
+      font-size: 10px; padding: 2px 8px; border-radius: 6px; font-weight: 700;
+      background: rgba(245,166,35,.15); color: var(--gold); border: 1px solid rgba(245,166,35,.3);
+    }
+    .model-settings-badge.custom {
+      background: rgba(99,102,241,.15); color: #a5b4fc; border-color: rgba(99,102,241,.3);
+    }
+    .model-settings-chevron { font-size: 11px; color: var(--text3); transition: transform .2s; }
+    .model-settings-chevron.open { transform: rotate(180deg); }
+    .model-settings-body { display: none; padding: 0 14px 14px; border-top: 1px solid var(--border); }
+    .model-settings-body.open { display: block; }
+    .model-presets { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 10px; }
+    .model-preset-chip {
+      padding: 5px 12px; border-radius: 6px; font-size: 11px; font-weight: 600;
+      border: 1px solid var(--border); background: var(--bg3); color: var(--text2);
+      cursor: pointer; transition: all .15s;
+    }
+    .model-preset-chip:hover { border-color: var(--gold); color: var(--gold); background: var(--bg4); }
+    .model-field { margin-bottom: 10px; }
+    .model-field label { display: block; font-size: 10px; font-weight: 700; color: var(--text3); letter-spacing: .8px; margin-bottom: 5px; }
+    .model-field input {
+      width: 100%; background: var(--bg3); border: 1px solid var(--border);
+      border-radius: 8px; padding: 8px 12px; color: var(--text);
+      font-size: 13px; font-family: inherit; outline: none; transition: border-color .15s;
+    }
+    .model-field input:focus { border-color: var(--gold); }
+    .model-field input::placeholder { color: var(--text3); }
+    .model-field-hint { font-size: 10px; color: var(--text3); margin-top: 4px; }
+    .model-settings-actions { display: flex; gap: 8px; margin-top: 12px; }
+    .model-save-btn {
+      flex: 1; padding: 9px; background: var(--gold); color: #000;
+      border: none; border-radius: 8px; font-size: 13px; font-weight: 700;
+      cursor: pointer; transition: opacity .15s;
+    }
+    .model-save-btn:hover { opacity: .88; }
+    .model-save-btn:disabled { opacity: .45; cursor: not-allowed; }
+    .model-clear-btn {
+      padding: 9px 14px; background: transparent; color: var(--text3);
+      border: 1px solid var(--border); border-radius: 8px; font-size: 13px;
+      cursor: pointer; transition: color .15s;
+    }
+    .model-clear-btn:hover { color: var(--red); border-color: var(--red); }
+
+    /* Matchup win-probability split bar */
+    .matchup-win-bar { display: flex; flex-direction: column; gap: 6px; }
+    .matchup-win-label { display: flex; justify-content: space-between; align-items: center; font-size: 13px; font-weight: 700; }
+    .matchup-win-track { height: 12px; border-radius: 6px; background: var(--bg4); overflow: hidden; display: flex; }
+    .matchup-win-you  { height: 100%; background: var(--gold); transition: width .8s ease; }
+    .matchup-win-opp  { height: 100%; background: var(--red);  transition: width .8s ease; flex: 1; }
 
     /* ── DECK ANALYZER ── */
     .deck-body { flex: 1; overflow-y: auto; padding: 24px; display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-content: start; }
@@ -309,6 +520,63 @@
     .toast.show { display: block; animation: slidein .2s ease; }
     @keyframes slidein { from{opacity:0;transform:translateY(8px)} to{opacity:1;transform:none} }
 
+    /* ── Tag modal ── */
+    .modal-overlay {
+      position: fixed; inset: 0; background: rgba(0,0,0,.7);
+      display: flex; align-items: center; justify-content: center; z-index: 1000;
+    }
+    .modal-overlay.hidden { display: none; }
+    .modal {
+      background: var(--bg2); border: 1px solid var(--border); border-radius: 16px;
+      padding: 28px 32px; width: 380px; max-width: 90vw;
+    }
+    .modal h3 { font-size: 16px; font-weight: 700; margin-bottom: 6px; }
+    .modal p  { font-size: 12px; color: var(--text3); margin-bottom: 20px; line-height: 1.5; }
+    .modal input {
+      width: 100%; background: var(--bg3); border: 1px solid var(--border);
+      border-radius: 10px; padding: 11px 14px; color: var(--text);
+      font-size: 15px; font-family: inherit; outline: none;
+      letter-spacing: 1px; text-transform: uppercase;
+      transition: border-color .15s;
+    }
+    .modal input:focus { border-color: var(--gold); }
+    .modal input::placeholder { color: var(--text3); text-transform: none; letter-spacing: 0; }
+    .modal-hint { font-size: 11px; color: var(--text3); margin-top: 8px; }
+    .modal-hint a { color: var(--gold); text-decoration: none; }
+    .modal-btns { display: flex; gap: 10px; margin-top: 20px; }
+    .modal-btn-primary {
+      flex: 1; padding: 11px; background: var(--gold); color: #000;
+      border: none; border-radius: 10px; font-size: 14px; font-weight: 700;
+      cursor: pointer; transition: opacity .15s;
+    }
+    .modal-btn-primary:hover { opacity: .88; }
+    .modal-btn-secondary {
+      padding: 11px 18px; background: transparent; color: var(--text3);
+      border: 1px solid var(--border); border-radius: 10px; font-size: 14px;
+      cursor: pointer; transition: color .15s;
+    }
+    .modal-btn-secondary:hover { color: var(--text); }
+
+    /* ── Profile edit button ── */
+    .profile { cursor: default; }
+    .profile-edit {
+      display: inline-block; margin-top: 6px; font-size: 10px;
+      color: var(--gold); cursor: pointer; opacity: .8;
+    }
+    .profile-edit:hover { opacity: 1; }
+
+    /* ── Analytics panel on dashboard ── */
+    .analytics-card {
+      background: var(--bg2); border: 1px solid var(--border); border-radius: 12px; padding: 16px;
+    }
+    .analytics-grid {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 12px;
+    }
+    .analytic-item { background: var(--bg3); border-radius: 8px; padding: 10px 12px; }
+    .analytic-label { font-size: 9px; color: var(--text3); letter-spacing: 1px; margin-bottom: 4px; }
+    .analytic-value { font-size: 18px; font-weight: 800; }
+    .analytic-sub   { font-size: 10px; color: var(--text3); margin-top: 2px; }
+
     .view-header {
       padding: 16px 24px; border-bottom: 1px solid var(--border);
       background: var(--bg2); flex-shrink: 0; display: flex; align-items: center; justify-content: space-between;
@@ -316,8 +584,73 @@
     .view-header h2 { font-size: 16px; font-weight: 700; }
     .view-header p { font-size: 12px; color: var(--text3); margin-top: 2px; }
   </style>
+
+  <!-- Supabase JS SDK -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+  <style>
+    #auth-overlay {
+      position: fixed; inset: 0; z-index: 9999;
+      background: #0A0A0F;
+      display: flex; align-items: center; justify-content: center;
+    }
+    #auth-overlay.hidden { display: none; }
+    .auth-card {
+      background: #111119;
+      border: 1px solid #2A2A40;
+      border-radius: 16px;
+      padding: 48px 40px;
+      width: 100%; max-width: 380px;
+      text-align: center;
+    }
+    .auth-logo { font-size: 28px; font-weight: 800; color: #F5A623; margin-bottom: 8px; letter-spacing: -0.5px; }
+    .auth-tagline { font-size: 13px; color: #6B7280; margin-bottom: 36px; }
+    .auth-btn {
+      display: flex; align-items: center; justify-content: center; gap: 10px;
+      width: 100%; padding: 12px 20px; border-radius: 10px; border: none;
+      font-size: 14px; font-weight: 600; cursor: pointer;
+      transition: opacity 0.2s, transform 0.15s; margin-bottom: 12px;
+    }
+    .auth-btn:hover { opacity: 0.85; transform: translateY(-1px); }
+    .auth-btn:active { transform: translateY(0); }
+    .auth-btn-discord { background: #5865F2; color: #fff; }
+    .auth-btn-google { background: #fff; color: #1E293B; }
+    .auth-footer { font-size: 11px; color: #374151; margin-top: 28px; }
+  </style>
 </head>
 <body>
+
+<div id="auth-overlay">
+  <div class="auth-card">
+    <div class="auth-logo">ClashCoach</div>
+    <div class="auth-tagline">AI-powered coaching for Clash Royale</div>
+    <button class="auth-btn auth-btn-discord" onclick="loginWith('discord')">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057c.002.022.015.043.03.056a19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994a.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z"/></svg>
+      Continue with Discord
+    </button>
+    <button class="auth-btn auth-btn-google" onclick="loginWith('google')">
+      <svg width="18" height="18" viewBox="0 0 24 24"><path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/><path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/><path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05"/><path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/></svg>
+      Continue with Google
+    </button>
+    <div class="auth-footer">Your data stays private. No ads, no tracking.</div>
+  </div>
+</div>
+
+<!-- Login prompt modal (shown when unauthenticated user hits a protected action) -->
+<div id="login-prompt" class="hidden">
+  <div class="login-prompt-card">
+    <div class="login-prompt-title">Sign in to continue</div>
+    <div class="login-prompt-sub" id="login-prompt-reason">Create a free account to access this feature.</div>
+    <button class="auth-btn auth-btn-discord" onclick="loginWith('discord')" style="margin-bottom:10px">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057c.002.022.015.043.03.056a19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994a.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z"/></svg>
+      Continue with Discord
+    </button>
+    <button class="auth-btn auth-btn-google" onclick="loginWith('google')">
+      <svg width="16" height="16" viewBox="0 0 24 24"><path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/><path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/><path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05"/><path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/></svg>
+      Continue with Google
+    </button>
+    <div class="login-prompt-close" onclick="document.getElementById('login-prompt').classList.add('hidden')">Maybe later</div>
+  </div>
+</div>
 
 <!-- Title bar -->
 <div class="titlebar">
@@ -327,6 +660,19 @@
     <div class="dot dot-green"></div>
   </div>
   <span class="titlebar-title">ClashCoach AI</span>
+
+  <!-- Auth area — shows login buttons or signed-in user -->
+  <div class="auth-header-area" id="auth-header-area">
+    <button class="auth-header-btn auth-header-btn-discord" onclick="loginWith('discord')">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057c.002.022.015.043.03.056a19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994a.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z"/></svg>
+      Discord
+    </button>
+    <button class="auth-header-btn auth-header-btn-google" onclick="loginWith('google')">
+      <svg width="13" height="13" viewBox="0 0 24 24"><path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/><path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/><path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05"/><path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/></svg>
+      Google
+    </button>
+  </div>
+
   <div class="titlebar-status">
     <span class="status-dot"></span>
     <span id="api-status">Backend connected</span>
@@ -338,36 +684,31 @@
   <!-- Sidebar -->
   <aside class="sidebar">
     <div class="profile">
-      <div class="avatar">ZK</div>
-      <div class="profile-name">ZeroKing_CR</div>
-      <div class="profile-sub">7,842 🏆</div>
-      <div class="profile-rank">Path of Legends</div>
+      <div class="avatar" id="sidebar-avatar">?</div>
+      <div class="profile-name" id="sidebar-name">No player set</div>
+      <div class="profile-sub" id="sidebar-tag" style="color:var(--text3);font-size:11px">Enter your tag →</div>
+      <div class="profile-rank" id="sidebar-rank"></div>
+      <span class="profile-edit" onclick="openTagModal()">✏ Change player tag</span>
     </div>
 
     <nav>
       <div class="nav-item active" onclick="showView('dashboard')">
         <span class="nav-icon">⊞</span> Dashboard
       </div>
-      <div class="nav-item" onclick="showView('coach')">
-        <span class="nav-icon">💬</span> AI Coach
+      <div class="nav-item" onclick="showView('battles'); loadLatestMatchup()">
+        <span class="nav-icon">⚔️</span> Matchup Analyzer
       </div>
-      <div class="nav-item" onclick="showView('battles')">
-        <span class="nav-icon">⚔️</span> Battle Analyzer
-      </div>
-      <div class="nav-item" onclick="showView('deck')">
+      <div class="nav-item" onclick="showView('deck'); loadDeckLabDeck()">
         <span class="nav-icon">🃏</span> Deck Lab
+      </div>
+      <div class="nav-item" onclick="showView('history'); loadBattleHistory()">
+        <span class="nav-icon">📋</span> Battle History
       </div>
       <div class="nav-item" onclick="showView('trends')">
         <span class="nav-icon">📈</span> Meta Trends
       </div>
     </nav>
 
-    <div class="sidebar-footer">
-      <div class="tier-badge">
-        <strong>⚡ Pro Plan</strong>
-        Unlimited coaching
-      </div>
-    </div>
   </aside>
 
   <!-- Main content -->
@@ -376,134 +717,69 @@
     <!-- ══ DASHBOARD ══ -->
     <div id="view-dashboard" class="view active">
       <div class="dash-scroll">
-        <div class="meta-card">
-          <div class="meta-info">
-            <div class="meta-label">META PULSE · SEASON 62</div>
-            <div class="meta-headline">⚡ Mid-Ladder Shift</div>
-            <div class="meta-insight">Hog Rider decks +4.2% win rate this week</div>
-          </div>
-          <div class="meta-score-box">
-            <div class="meta-score-num gold">72</div>
-            <div class="meta-score-label">META SCORE</div>
-          </div>
+
+        <!-- Sync bar — always visible on dashboard -->
+        <div style="display:flex;align-items:center;gap:10px">
+          <button id="sync-btn-dash"
+            onclick="if(playerTag) syncPlayer(playerTag); else openTagModal();"
+            style="padding:10px 20px;background:var(--gold);color:#000;border:none;
+                   border-radius:10px;font-size:13px;font-weight:700;cursor:pointer;
+                   transition:opacity .15s;white-space:nowrap"
+            onmouseover="this.style.opacity='.85'" onmouseout="this.style.opacity='1'">
+            ↻ Sync Battles
+          </button>
+          <span id="sync-status" style="font-size:12px;color:var(--text3)">
+            Pull your latest battles from Clash Royale
+          </span>
+        </div>
+
+        <!-- Status / setup banner -->
+        <div id="status-banner" style="display:none;background:var(--bg2);border:1px solid var(--border);border-radius:12px;padding:16px 20px;font-size:13px;color:var(--text2);line-height:1.7"></div>
+
+        <!-- Player analytics (populated after tag is set) -->
+        <div id="analytics-panel" class="analytics-card" style="display:none"></div>
+
+        <!-- Prompt to set tag if not set -->
+        <div id="no-tag-prompt" style="display:none;background:var(--bg2);border:1px solid var(--gold);border-radius:12px;padding:20px;text-align:center">
+          <div style="font-size:22px;margin-bottom:8px">🏆</div>
+          <div style="font-weight:700;margin-bottom:6px">Connect your Clash Royale account</div>
+          <div style="font-size:13px;color:var(--text3);margin-bottom:16px">Enter your player tag to load your battles and get personalised coaching</div>
+          <button onclick="openTagModal()" style="background:var(--gold);color:#000;border:none;border-radius:10px;padding:10px 24px;font-size:14px;font-weight:700;cursor:pointer">Enter Player Tag →</button>
         </div>
 
         <div class="stats-row">
           <div class="stat-card">
-            <div class="stat-label">Win Rate (7d)</div>
-            <div class="stat-value green">63%</div>
-            <div class="stat-delta green">↑ +3.1%</div>
+            <div class="stat-label">Win Rate (L20)</div>
+            <div class="stat-value" id="dash-winrate" style="color:var(--text3)">—</div>
+            <div class="stat-delta" id="dash-winrate-sub" style="color:var(--text3)">syncing…</div>
           </div>
           <div class="stat-card">
             <div class="stat-label">Battles Today</div>
-            <div class="stat-value white">12</div>
-            <div class="stat-delta" style="color:var(--text3)">8W / 4L</div>
+            <div class="stat-value" id="dash-today" style="color:var(--text3)">—</div>
+            <div class="stat-delta" id="dash-today-sub" style="color:var(--text3)">—</div>
           </div>
           <div class="stat-card">
             <div class="stat-label">Trophies</div>
-            <div class="stat-value gold">7,842</div>
-            <div class="stat-delta gold">↑ +184 this week</div>
+            <div class="stat-value" id="dash-trophies" style="color:var(--text3)">—</div>
+            <div class="stat-delta" id="dash-trophies-sub" style="color:var(--text3)">—</div>
           </div>
           <div class="stat-card">
-            <div class="stat-label">Coaching Sessions</div>
-            <div class="stat-value white">12</div>
-            <div class="stat-delta" style="color:var(--text3)">this week</div>
+            <div class="stat-label">PoL Ranking</div>
+            <div class="stat-value" id="dash-pol-rank" style="color:var(--text3)">—</div>
+            <div class="stat-delta" id="dash-pol-sub" style="color:var(--text3)">—</div>
           </div>
         </div>
 
         <div>
           <div class="section-header">
             <span class="section-title">RECENT BATTLES</span>
-            <span class="section-link" onclick="showView('battles')">Analyze →</span>
+            <span class="section-link" onclick="showView('history')">See all →</span>
           </div>
-          <div class="battle-row">
-            <div class="battle-bar" style="background:var(--green)"></div>
-            <div class="battle-info">
-              <div class="battle-result green">VICTORY</div>
-              <div class="battle-deck">Hog 2.6</div>
-              <div class="battle-vs">vs Golem Night Witch · 2 min ago</div>
-            </div>
-            <div style="text-align:right">
-              <div class="battle-trophy green">+30 🏆</div>
-            </div>
-            <button class="btn-analyze" onclick="loadBattleForm('Hog 2.6','Golem Night Witch','victory')">AI Analyze</button>
-          </div>
-          <div class="battle-row">
-            <div class="battle-bar" style="background:var(--red)"></div>
-            <div class="battle-info">
-              <div class="battle-result red">DEFEAT</div>
-              <div class="battle-deck">Hog 2.6</div>
-              <div class="battle-vs">vs Lava Hound · 18 min ago</div>
-            </div>
-            <div style="text-align:right">
-              <div class="battle-trophy red">-18 🏆</div>
-            </div>
-            <button class="btn-analyze" onclick="loadBattleForm('Hog 2.6','Lava Hound LumberLoon','defeat')">AI Analyze</button>
-          </div>
-          <div class="battle-row">
-            <div class="battle-bar" style="background:var(--green)"></div>
-            <div class="battle-info">
-              <div class="battle-result green">VICTORY</div>
-              <div class="battle-deck">Hog 2.6</div>
-              <div class="battle-vs">vs Miner Wall Breakers · 35 min ago</div>
-            </div>
-            <div style="text-align:right">
-              <div class="battle-trophy green">+28 🏆</div>
-            </div>
-            <button class="btn-analyze" onclick="loadBattleForm('Hog 2.6','Miner Wall Breakers','victory')">AI Analyze</button>
+          <div id="dash-recent-battles">
+            <div style="color:var(--text3);font-size:13px;padding:12px 0">Sync to load battles…</div>
           </div>
         </div>
 
-        <div style="background:var(--bg2);border:1px solid var(--border);border-radius:12px;padding:16px">
-          <div class="section-title" style="margin-bottom:12px">QUICK ACTIONS</div>
-          <div style="display:flex;gap:10px;flex-wrap:wrap">
-            <button class="chip" onclick="quickCoach('What is the best deck for 7000+ trophies right now?')">Best meta deck for 7k+ 🏆</button>
-            <button class="chip" onclick="quickCoach('How do I beat Lava Hound decks with Hog 2.6?')">Beat Lava Hound</button>
-            <button class="chip" onclick="quickCoach('What are the most common mistakes at 7000+ trophies?')">Common mistakes at 7k+</button>
-            <button class="chip" onclick="quickCoach('How should I manage elixir in double elixir time?')">Double elixir strategy</button>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- ══ AI COACH ══ -->
-    <div id="view-coach" class="view">
-      <div class="chat-header">
-        <div class="coach-avatar">AI</div>
-        <div>
-          <div class="coach-name">ClashCoach</div>
-          <div class="coach-status">
-            <div class="coach-status-dot"></div>
-            Online
-          </div>
-        </div>
-        <div class="model-tag">claude-sonnet-4-6</div>
-      </div>
-
-      <div class="messages" id="messages">
-        <div class="msg assistant">
-          <div class="msg-avatar">AI</div>
-          <div class="msg-body">
-            <div class="msg-name">ClashCoach · just now</div>
-            <div class="msg-bubble">
-              Hey! I'm your ClashCoach AI. I've looked at your recent battles and I'm ready to help you climb. You're at 7,842 trophies — let's push for 8,000. What's giving you the most trouble right now?
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div class="chips">
-        <div class="chip" onclick="sendChip(this.textContent)">What's the meta today?</div>
-        <div class="chip" onclick="sendChip(this.textContent)">Fix my Hog 2.6 deck</div>
-        <div class="chip" onclick="sendChip(this.textContent)">How to beat Lava Hound?</div>
-        <div class="chip" onclick="sendChip(this.textContent)">Elixir management tips</div>
-        <div class="chip" onclick="sendChip(this.textContent)">Best counter to Golem?</div>
-      </div>
-
-      <div class="input-bar">
-        <textarea id="chat-input" placeholder="Ask your coach..." rows="1"
-          onkeydown="handleKey(event)" oninput="autoResize(this)"></textarea>
-        <button class="send-btn" id="send-btn" onclick="sendMessage()">↑</button>
       </div>
     </div>
 
@@ -511,61 +787,110 @@
     <div id="view-battles" class="view">
       <div class="view-header">
         <div>
-          <h2>Battle Analyzer</h2>
-          <p>Get AI coaching on any battle — paste your deck and opponent's deck</p>
+          <h2>Matchup Analyzer</h2>
+          <p>Enter two decks to get win probability, game plans, and elixir phase analysis</p>
         </div>
       </div>
       <div class="analyzer-body">
         <div class="form-card">
-          <h3>Battle Details</h3>
+          <h3>Matchup Setup</h3>
+
           <div class="form-group">
             <label>YOUR DECK (comma separated)</label>
-            <input type="text" id="player-deck" placeholder="Hog Rider, Skeletons, Cannon, Fireball, Ice Golem, Musketeer, Arrows, Balloon" value="Hog Rider, Skeletons, Cannon, Fireball, Ice Golem, Musketeer, Arrows, Balloon"/>
+            <input type="text" id="player-deck"
+              oninput="refreshDeckPreview('player-deck','player-deck-preview')"
+              placeholder="Loading most recent matchup…"/>
+            <div class="deck-preview" id="player-deck-preview" style="padding-top:10px"></div>
           </div>
+
           <div class="form-group">
-            <label>OPPONENT'S DECK</label>
-            <input type="text" id="opp-deck" placeholder="Golem, Night Witch, Baby Dragon, Tornado, Lightning, Mega Minion, Lava Hound, Balloon" value="Golem, Night Witch, Baby Dragon, Tornado, Lightning, Mega Minion, Lava Hound, Balloon"/>
+            <label>OPPONENT'S DECK (comma separated)</label>
+            <input type="text" id="opp-deck"
+              oninput="refreshDeckPreview('opp-deck','opp-deck-preview')"
+              placeholder="Loading most recent matchup…"/>
+            <div class="deck-preview" id="opp-deck-preview" style="padding-top:10px"></div>
           </div>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-            <div class="form-group">
-              <label>RESULT</label>
-              <select id="battle-result">
-                <option value="defeat">Defeat</option>
-                <option value="victory">Victory</option>
-              </select>
-            </div>
-            <div class="form-group">
-              <label>YOUR TROPHIES</label>
-              <input type="number" id="battle-trophies" value="7842"/>
-            </div>
-            <div class="form-group">
-              <label>CROWNS EARNED</label>
-              <input type="number" id="crowns-earned" value="1" min="0" max="3"/>
-            </div>
-            <div class="form-group">
-              <label>CROWNS LOST</label>
-              <input type="number" id="crowns-lost" value="2" min="0" max="3"/>
-            </div>
-            <div class="form-group">
-              <label>DURATION (seconds)</label>
-              <input type="number" id="battle-duration" value="178"/>
-            </div>
-            <div class="form-group">
-              <label>TROPHY CHANGE</label>
-              <input type="number" id="trophy-change" value="-18"/>
+
+          <div class="feedback-section" id="feedback-section" style="display:none">
+            <div class="feedback-label">How did I do?</div>
+            <textarea class="feedback-textarea" id="feedback-text"
+              placeholder="Tell me what I got wrong or right — e.g. 'You underestimated how much the Executioner controls the air lane' or 'The win % felt accurate, the Poison timing tip was especially useful'"></textarea>
+            <div class="feedback-row">
+              <button class="feedback-submit" onclick="submitMatchupFeedback()">Submit feedback</button>
+              <span class="feedback-thanks" id="feedback-thanks">Thanks! I'll use this next time.</span>
             </div>
           </div>
-          <button class="analyze-btn" id="analyze-btn" onclick="analyzeBattle()">
-            🤖 Analyze with AI
+
+          <!-- hidden stat fields populated when loading from battle history -->
+          <input type="hidden" id="battle-result"   value="defeat"/>
+          <input type="hidden" id="crowns-earned"   value="0"/>
+          <input type="hidden" id="crowns-lost"     value="0"/>
+          <input type="hidden" id="battle-duration"  value="180"/>
+          <input type="hidden" id="trophy-change"   value="0"/>
+          <input type="hidden" id="elixir-leaked"   value="0"/>
+          <input type="hidden" id="opp-elixir-leaked" value="0"/>
+          <input type="hidden" id="player-king-hp"  value="0"/>
+          <input type="hidden" id="player-princess-towers" value="2"/>
+          <input type="hidden" id="player-tower-damage" value="0"/>
+          <input type="hidden" id="opp-king-hp"     value="0"/>
+          <input type="hidden" id="opp-princess-towers" value="2"/>
+          <input type="hidden" id="opp-tower-damage" value="0"/>
+          <input type="hidden" id="player-card-levels" value="{}"/>
+          <input type="hidden" id="opp-card-levels"    value="{}"/>
+
+          <!-- ── Model Settings ── -->
+          <div class="model-settings" id="model-settings">
+            <div class="model-settings-header" onclick="toggleModelSettings()">
+              <div class="model-settings-title">
+                ⚙ Model
+                <span class="model-settings-badge" id="model-badge">Default (Claude)</span>
+              </div>
+              <span class="model-settings-chevron" id="model-chevron">▼</span>
+            </div>
+            <div class="model-settings-body" id="model-settings-body">
+              <div class="model-presets">
+                <button class="model-preset-chip" onclick="applyModelPreset('anthropic')">Claude (default)</button>
+                <button class="model-preset-chip" onclick="applyModelPreset('ollama')">Ollama / Qwen</button>
+                <button class="model-preset-chip" onclick="applyModelPreset('openrouter')">OpenRouter</button>
+                <button class="model-preset-chip" onclick="applyModelPreset('lmstudio')">LM Studio</button>
+              </div>
+              <div class="model-field">
+                <label>BASE URL</label>
+                <input type="url" id="ms-base-url" placeholder="http://localhost:11434/v1"
+                  oninput="onModelFieldChange()"/>
+              </div>
+              <div class="model-field">
+                <label>MODEL NAME</label>
+                <input type="text" id="ms-model" placeholder="qwen2.5:14b"
+                  oninput="onModelFieldChange()"/>
+              </div>
+              <div class="model-field">
+                <label>API KEY</label>
+                <input type="password" id="ms-api-key" placeholder="sk-... (leave blank for Ollama)"
+                  oninput="onModelFieldChange()"/>
+                <div class="model-field-hint">Stored in your browser only — never sent to ClashCoach servers.</div>
+              </div>
+              <div class="model-settings-actions">
+                <button class="model-save-btn" id="ms-save-btn" onclick="saveModelSettings()" disabled>Save</button>
+                <button class="model-clear-btn" id="ms-clear-btn" onclick="clearModelSettings()" style="display:none">Clear</button>
+              </div>
+            </div>
+          </div>
+
+          <button class="analyze-btn" id="analyze-btn" onclick="previewMatchup()">
+            🔮 Preview Matchup
           </button>
+          <div class="progress-container" id="progress-container">
+            <div class="progress-bar" id="progress-bar"></div>
+          </div>
         </div>
 
         <div class="report-card" id="report-card">
-          <h3>AI Coaching Report</h3>
+          <h3>Matchup Preview</h3>
           <div class="report-empty" id="report-empty">
-            Fill in battle details and click Analyze to get your AI coaching report.
+            Enter both decks and click Preview Matchup to see win probability, game plans, and elixir phase analysis.
           </div>
-          <div id="report-content" style="display:none;display:flex;flex-direction:column;gap:10px"></div>
+          <div id="report-content" style="display:none;flex-direction:column;gap:10px"></div>
         </div>
       </div>
     </div>
@@ -575,7 +900,7 @@
       <div class="view-header">
         <div>
           <h2>Deck Lab</h2>
-          <p>AI-powered deck analysis and suggestions</p>
+          <p id="deck-lab-subtitle">AI-powered deck analysis and suggestions</p>
         </div>
       </div>
       <div class="deck-body">
@@ -583,23 +908,17 @@
           <h3>Your Deck</h3>
           <div class="form-group">
             <label>8 CARDS (comma separated)</label>
-            <input type="text" id="deck-cards" value="Hog Rider, Skeletons, Cannon, Fireball, Ice Golem, Musketeer, Arrows, Balloon"/>
+            <input type="text" id="deck-cards" placeholder="Loading most recent deck…"/>
           </div>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-            <div class="form-group">
-              <label>TROPHIES</label>
-              <input type="number" id="deck-trophies" value="7842"/>
-            </div>
-            <div class="form-group">
-              <label>PLAYSTYLE</label>
-              <select id="deck-playstyle">
-                <option value="aggressive">Aggressive</option>
-                <option value="defensive">Defensive / Control</option>
-                <option value="cycle">Fast Cycle</option>
-                <option value="beatdown">Beatdown</option>
-                <option value="unknown">Not sure</option>
-              </select>
-            </div>
+          <div class="form-group">
+            <label>GAME MODE</label>
+            <select id="deck-gamemode">
+              <option value="path_of_legends">Path of Legends</option>
+              <option value="trophy_road">Trophy Road</option>
+              <option value="grand_challenge">Grand Challenge</option>
+              <option value="classic_challenge">Classic Challenge</option>
+              <option value="friendly">Friendly Battle</option>
+            </select>
           </div>
           <button class="analyze-btn" id="deck-btn" onclick="analyzeDeck()">
             🃏 Analyze Deck
@@ -608,7 +927,7 @@
 
         <div class="report-card" id="deck-report">
           <h3>Deck Analysis</h3>
-          <div class="report-empty" id="deck-empty">Enter your 8 cards and click Analyze.</div>
+          <div class="report-empty" id="deck-empty">Load your deck and click Analyze.</div>
           <div id="deck-content" style="display:none"></div>
         </div>
       </div>
@@ -691,13 +1010,358 @@
       </div>
     </div>
 
+    <!-- ══ BATTLE HISTORY ══ -->
+    <div id="view-history" class="view">
+      <div class="view-header">
+        <div>
+          <h2>Battle History</h2>
+          <p id="history-subtitle">Last 20 battles</p>
+        </div>
+        <button onclick="syncAndReloadHistory()"
+          style="padding:8px 16px;background:var(--gold-dim);border:1px solid var(--gold);
+                 border-radius:8px;color:var(--gold);font-size:12px;font-weight:600;cursor:pointer">
+          ↻ Refresh
+        </button>
+      </div>
+      <div class="battle-history-scroll" id="battle-history-list">
+        <!-- populated by JS -->
+        <div class="bh-skeleton" style="height:160px"></div>
+        <div class="bh-skeleton" style="height:160px"></div>
+        <div class="bh-skeleton" style="height:160px"></div>
+        <div class="bh-skeleton" style="height:160px"></div>
+      </div>
+    </div>
+
   </main>
+</div>
+
+<!-- Player tag modal -->
+<div class="modal-overlay hidden" id="tag-modal" onclick="handleModalClick(event)">
+  <div class="modal">
+    <h3>Set your player tag</h3>
+    <p>Enter your Clash Royale player tag to load your battle history and get personalised AI coaching.</p>
+    <input id="tag-input" type="text" placeholder="#YOURCR8TAG" maxlength="12"
+      onkeydown="if(event.key==='Enter') saveTag()"
+      oninput="this.value = this.value.toUpperCase().replace(/[^#A-Z0-9]/g,'')"/>
+    <div class="modal-hint">
+      Find your tag in-game: tap your profile → copy tag.<br>
+      Format: <strong style="color:var(--gold)">#ABC123</strong>
+      &nbsp;·&nbsp; <a href="https://royaleapi.com" target="_blank">Look up any player →</a>
+    </div>
+    <div class="modal-btns">
+      <button class="modal-btn-secondary" onclick="closeTagModal()">Cancel</button>
+      <button class="modal-btn-primary" onclick="saveTag()">Save &amp; Load</button>
+    </div>
+  </div>
 </div>
 
 <div class="toast" id="toast"></div>
 
 <script>
-const API = 'http://localhost:8000';
+const API = 'https://api.declaw.fi';
+
+const POL_LEAGUE_NAMES = {
+  1: 'Challenger I', 2: 'Challenger II', 3: 'Challenger III',
+  4: 'Master I', 5: 'Master II', 6: 'Master III',
+  7: 'Champion', 8: 'Grand Champion', 9: 'Ultimate Champion',
+};
+
+// ── Player tag state (persisted in localStorage) ──────────────────────────────
+let playerTag = localStorage.getItem('cr_player_tag') || '';
+let playerTrophies = parseInt(localStorage.getItem('cr_trophies') || '0');
+let _playerDeckImgs = [];
+let _oppDeckImgs = [];
+const _savedPol = JSON.parse(localStorage.getItem('cr_pol') || 'null');
+if (_savedPol) updateDashboardPolRank(_savedPol.rank, _savedPol.trophies, _savedPol.league);
+
+function getTag() { return playerTag || '#DEMO'; }
+
+function openTagModal() {
+  document.getElementById('tag-input').value = playerTag;
+  document.getElementById('tag-modal').classList.remove('hidden');
+  setTimeout(() => document.getElementById('tag-input').focus(), 50);
+}
+
+function closeTagModal() {
+  document.getElementById('tag-modal').classList.add('hidden');
+}
+
+function handleModalClick(e) {
+  if (e.target === document.getElementById('tag-modal')) closeTagModal();
+}
+
+async function saveTag() {
+  const raw = document.getElementById('tag-input').value.trim().toUpperCase();
+  if (!raw) { toast('Please enter a player tag'); return; }
+  const tag = raw.startsWith('#') ? raw : '#' + raw;
+
+  closeTagModal();
+  playerTag = tag;
+  localStorage.setItem('cr_player_tag', tag);
+  updateSidebar({ tag, name: tag, trophies: 0 });
+
+  // Try to sync from CR API first
+  await syncPlayer(tag);
+}
+
+async function syncPlayer(tag) {
+  // Update both sync buttons
+  ['sync-btn', 'sync-btn-dash'].forEach(id => {
+    const b = document.getElementById(id);
+    if (b) { b.textContent = '⏳ Syncing...'; b.disabled = true; }
+  });
+  const statusEl = document.getElementById('sync-status');
+  if (statusEl) statusEl.textContent = `Syncing ${tag}...`;
+  showBanner('loading', `Syncing ${tag} from Clash Royale...`);
+
+  try {
+    const r = await fetch(`${API}/sync/${encodeURIComponent(tag)}`, { method: 'POST' });
+    const data = await r.json();
+
+    if (!r.ok) {
+      if (data?.detail?.error?.includes('ROYALE_API_KEY')) {
+        showBanner('setup', data.detail.setup);
+      } else {
+        showBanner('error', data?.detail || 'Sync failed');
+      }
+      // Even without sync, try to load whatever's in the DB
+      await loadAnalytics();
+      return;
+    }
+
+    hideBanner();
+    updateSidebar({ tag, name: data.name || tag, trophies: data.trophies });
+    updateDashboardPolRank(data.pol_rank, data.pol_trophies, data.pol_league);
+    localStorage.setItem('cr_pol', JSON.stringify({ rank: data.pol_rank, trophies: data.pol_trophies, league: data.pol_league }));
+    const statusEl2 = document.getElementById('sync-status');
+    const now = new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+    if (statusEl2) statusEl2.textContent = `Last synced ${now} · ${data.battles_added} new battles · ${data.total_battles_stored} total`;
+    toast(`✅ Synced ${data.name} · ${data.battles_added} new battles`);
+    await loadAnalytics();
+
+  } catch {
+    showBanner('error', 'Cannot reach backend — make sure the server is running');
+  } finally {
+    ['sync-btn', 'sync-btn-dash'].forEach(id => {
+      const b = document.getElementById(id);
+      if (b) { b.textContent = '↻ Sync Battles'; b.disabled = false; }
+    });
+  }
+}
+
+function showBanner(type, msg) {
+  const b = document.getElementById('status-banner');
+  const icons = { loading: '⏳', setup: '⚙️', error: '⚠️' };
+  const colors = { loading: 'var(--gold)', setup: 'var(--blue)', error: 'var(--red)' };
+  b.innerHTML = `
+    <span style="color:${colors[type]}">${icons[type]} ${msg}</span>
+    ${type === 'setup' ? `<br><br>
+      <strong style="color:var(--text2)">To show real battle data:</strong><br>
+      1. Get a free key at <a href="https://developer.clashroyale.com" target="_blank" style="color:var(--gold)">developer.clashroyale.com</a><br>
+      2. Add to <code style="color:var(--gold)">prototype/backend/.env</code> → <code style="color:var(--gold)">ROYALE_API_KEY=your_key</code><br>
+      3. Restart the backend → click <strong>↻ Sync</strong>
+    ` : ''}`;
+  b.style.display = 'block';
+}
+
+function hideBanner() {
+  const b = document.getElementById('status-banner');
+  if (b) b.style.display = 'none';
+}
+
+function updateSidebar({ tag, name, trophies }) {
+  const initials = tag.replace('#','').slice(0,2);
+  document.getElementById('sidebar-avatar').textContent = initials;
+  document.getElementById('sidebar-name').textContent = name === tag ? tag : name;
+  document.getElementById('sidebar-tag').textContent = trophies ? `${trophies.toLocaleString()} 🏆` : tag;
+  document.getElementById('sidebar-tag').style.color = trophies ? 'var(--gold)' : 'var(--text3)';
+  document.getElementById('sidebar-rank').textContent = trophies > 7000 ? 'Path of Legends' : trophies > 5000 ? 'Master' : '';
+}
+
+async function loadAnalytics() {
+  if (!playerTag) return;
+  try {
+    const r = await fetch(`${API}/analytics/${encodeURIComponent(playerTag)}`);
+    if (!r.ok) return;
+    const data = await r.json();
+    const s = data.player_state;
+    if (!s) return;
+
+    playerTrophies = s.trophies || 0;
+    localStorage.setItem('cr_trophies', playerTrophies);
+    updateSidebar({ tag: playerTag, name: playerTag, trophies: playerTrophies });
+    renderAnalyticsDashboard(s);
+    updateDashboardStats(s, playerTrophies);
+    loadDashboardBattles();
+  } catch (e) {
+    console.warn('Analytics load failed:', e);
+  }
+}
+
+function renderAnalyticsDashboard(s) {
+  const panel = document.getElementById('analytics-panel');
+  if (!panel) return;
+
+  const dirIcon = { improving: '↑', plateau: '→', declining: '↓' }[s.trend_direction] || '→';
+  const dirColor = { improving: 'var(--green)', plateau: 'var(--gold)', declining: 'var(--red)' }[s.trend_direction];
+
+  const wr10 = s.win_rate_last_10 != null ? (s.win_rate_last_10 * 100).toFixed(0) + '%' : '—';
+  const wr20 = s.win_rate_last_20 != null ? (s.win_rate_last_20 * 100).toFixed(0) + '%' : '—';
+  const wr50 = s.win_rate_last_50 != null ? (s.win_rate_last_50 * 100).toFixed(0) + '%' : '—';
+
+  const tiltLine = s.tilt_impact != null && s.tilt_confidence !== 'low'
+    ? `<div class="analytic-item">
+        <div class="analytic-label">TILT IMPACT</div>
+        <div class="analytic-value" style="color:${s.tilt_impact < -0.05 ? 'var(--red)' : 'var(--text3)'}">
+          ${s.tilt_impact >= 0 ? '+' : ''}${(s.tilt_impact * 100).toFixed(0)}%
+        </div>
+        <div class="analytic-sub">after loss streak</div>
+       </div>`
+    : `<div class="analytic-item">
+        <div class="analytic-label">CONSISTENCY</div>
+        <div class="analytic-value" style="color:var(--text2)">${s.result_volatility}</div>
+        <div class="analytic-sub">result pattern</div>
+       </div>`;
+
+  const worstMatchup = s.worst_matchups?.[0];
+  const matchupLine = worstMatchup
+    ? `<div class="analytic-item">
+        <div class="analytic-label">HARDEST MATCHUP</div>
+        <div class="analytic-value" style="color:var(--red);font-size:14px">${worstMatchup.archetype}</div>
+        <div class="analytic-sub">${(worstMatchup.win_rate*100).toFixed(0)}% WR · ${worstMatchup.games}g · ${worstMatchup.confidence} conf</div>
+       </div>`
+    : '';
+
+  panel.innerHTML = `
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
+      <span style="font-size:10px;color:var(--text3);letter-spacing:1.2px">PLAYER ANALYTICS · ${s.battles_analyzed} battles</span>
+      <button onclick="loadAnalytics()" style="font-size:10px;color:var(--gold);background:none;border:none;cursor:pointer;padding:2px 8px;border:1px solid rgba(245,166,35,.3);border-radius:6px">↻ Refresh</button>
+    </div>
+    <div class="analytics-grid">
+      <div class="analytic-item">
+        <div class="analytic-label">TREND</div>
+        <div class="analytic-value" style="color:${dirColor}">${dirIcon} ${s.trend_direction}</div>
+        <div class="analytic-sub">${s.trend_confidence} confidence</div>
+      </div>
+      <div class="analytic-item">
+        <div class="analytic-label">WIN RATE L10</div>
+        <div class="analytic-value" style="color:var(--green)">${wr10}</div>
+        <div class="analytic-sub">L20: ${wr20} · L50: ${wr50}</div>
+      </div>
+      ${tiltLine}
+      ${matchupLine}
+      <div class="analytic-item">
+        <div class="analytic-label">TROPHY DELTA</div>
+        <div class="analytic-value" style="color:${s.trophy_delta_7d >= 0 ? 'var(--green)':'var(--red)'}">
+          ${s.trophy_delta_7d >= 0 ? '+' : ''}${s.trophy_delta_7d}
+        </div>
+        <div class="analytic-sub">overall tracked</div>
+      </div>
+    </div>`;
+  panel.style.display = 'block';
+}
+
+// ── Dashboard stat cards ──────────────────────────────────────────────────────
+function updateDashboardStats(playerState, trophies) {
+  // Win rate
+  const wr = playerState?.win_rate_last_20;
+  const wrEl  = document.getElementById('dash-winrate');
+  const wrSub = document.getElementById('dash-winrate-sub');
+  if (wrEl && wr != null) {
+    const pct = Math.round(wr * 100);
+    wrEl.textContent = pct + '%';
+    wrEl.style.color = pct >= 55 ? 'var(--green)' : pct >= 45 ? 'var(--gold)' : 'var(--red)';
+    const wr10 = playerState.win_rate_last_10 != null ? Math.round(playerState.win_rate_last_10 * 100) + '% L10' : '';
+    if (wrSub) { wrSub.textContent = wr10 || ''; wrSub.style.color = 'var(--text3)'; }
+  }
+
+  // Trophies
+  const trEl  = document.getElementById('dash-trophies');
+  const trSub = document.getElementById('dash-trophies-sub');
+  const t = trophies || playerState?.trophies;
+  if (trEl && t) {
+    trEl.textContent = t.toLocaleString();
+    trEl.style.color = 'var(--gold)';
+    const delta = playerState?.trophy_delta_7d;
+    if (trSub && delta != null) {
+      trSub.textContent = (delta >= 0 ? '↑ +' : '↓ ') + delta + ' tracked';
+      trSub.style.color = delta >= 0 ? 'var(--green)' : 'var(--red)';
+    }
+  }
+}
+
+function updateDashboardPolRank(rank, trophies, league) {
+  const rankEl = document.getElementById('dash-pol-rank');
+  const subEl  = document.getElementById('dash-pol-sub');
+  if (!rankEl) return;
+  if (rank != null) {
+    rankEl.textContent = `#${rank.toLocaleString()}`;
+    rankEl.style.color = 'var(--gold)';
+    const leagueName = POL_LEAGUE_NAMES[league] || (league ? `League ${league}` : '');
+    if (subEl) {
+      subEl.textContent = [leagueName, trophies != null ? `${trophies.toLocaleString()} 🏆` : ''].filter(Boolean).join(' · ');
+      subEl.style.color = 'var(--text3)';
+    }
+  } else {
+    rankEl.textContent = 'Unranked';
+    rankEl.style.color = 'var(--text3)';
+    if (subEl) { subEl.textContent = 'Not in PoL this season'; subEl.style.color = 'var(--text3)'; }
+  }
+}
+
+async function loadDashboardBattles() {
+  if (!playerTag) return;
+  const container = document.getElementById('dash-recent-battles');
+  if (!container) return;
+
+  try {
+    const r = await fetch(`${API}/battles/${encodeURIComponent(playerTag)}?limit=5`);
+    const data = await r.json();
+    const battles = data.battles || [];
+
+    if (!battles.length) {
+      container.innerHTML = '<div style="color:var(--text3);font-size:13px;padding:12px 0">No battles found.</div>';
+      return;
+    }
+
+    // Count today's battles for the Battles Today stat
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const todayBattles = battles.filter(b => (b.played_at || '').startsWith(todayStr));
+    const todayWins = todayBattles.filter(b => b.result === 'victory').length;
+    const todayEl  = document.getElementById('dash-today');
+    const todaySub = document.getElementById('dash-today-sub');
+    if (todayEl) { todayEl.textContent = todayBattles.length; todayEl.style.color = 'var(--text2)'; }
+    if (todaySub) { todaySub.textContent = todayBattles.length ? `${todayWins}W / ${todayBattles.length - todayWins}L` : 'none yet today'; todaySub.style.color = 'var(--text3)'; }
+
+    window._dashBattles = battles;
+    container.innerHTML = battles.map((b, i) => {
+      const won  = b.result === 'victory';
+      const color = won ? 'var(--green)' : 'var(--red)';
+      const deck  = (() => {
+        try { return (typeof b.deck === 'string' ? JSON.parse(b.deck) : b.deck || []).slice(0, 3).join(', '); } catch { return ''; }
+      })();
+      const oppName = b.opponent_name || b.opponent_tag || 'Opponent';
+      const delta   = b.trophy_change != null ? (b.trophy_change >= 0 ? `+${b.trophy_change}` : `${b.trophy_change}`) : '';
+      const deltaColor = b.trophy_change >= 0 ? 'var(--green)' : 'var(--red)';
+      return `
+        <div class="battle-row">
+          <div class="battle-bar" style="background:${color}"></div>
+          <div class="battle-info">
+            <div class="battle-result" style="color:${color}">${won ? 'VICTORY' : 'DEFEAT'}</div>
+            <div class="battle-deck">${deck}…</div>
+            <div class="battle-vs">vs ${oppName} · ${timeAgo(b.played_at)}</div>
+          </div>
+          <div style="text-align:right">
+            ${delta ? `<div class="battle-trophy" style="color:${deltaColor}">${delta} 🏆</div>` : ''}
+          </div>
+          <button class="btn-analyze" onclick="analyzeFromHistory(window._dashBattles[${i}])">Analyze</button>
+        </div>`;
+    }).join('');
+
+  } catch {
+    container.innerHTML = '<div style="color:var(--text3);font-size:13px;padding:12px 0">Could not load battles.</div>';
+  }
+}
 
 // ── Navigation ──────────────────────────────────────────────────────────────
 function showView(name) {
@@ -728,152 +1392,29 @@ async function checkBackend() {
   }
 }
 
-// ── Coach Chat ───────────────────────────────────────────────────────────────
-let isStreaming = false;
-const conversationHistory = [];
-
-function autoResize(el) {
-  el.style.height = 'auto';
-  el.style.height = Math.min(el.scrollHeight, 120) + 'px';
-}
-
-function handleKey(e) {
-  if (e.key === 'Enter' && !e.shiftKey) {
-    e.preventDefault();
-    sendMessage();
-  }
-}
-
-function sendChip(text) {
-  document.getElementById('chat-input').value = text;
-  showView('coach');
-  // find the coach nav item and activate it
-  document.querySelectorAll('.nav-item').forEach(n => {
-    if (n.textContent.trim().includes('AI Coach')) {
-      document.querySelectorAll('.nav-item').forEach(x => x.classList.remove('active'));
-      n.classList.add('active');
-    }
+// ── Matchup Analyzer ──────────────────────────────────────────────────────────
+function refreshDeckPreview(inputId, previewId, imgUrls) {
+  const val = document.getElementById(inputId).value;
+  const cards = val.split(',').map(s => s.trim()).filter(Boolean);
+  const preview = document.getElementById(previewId);
+  if (!preview) return;
+  const imgs = cards.slice(0, 8).map((name, i) => {
+    const directUrl = imgUrls?.[i] || '';
+    const src    = proxiedCardUrl(directUrl, name);
+    const safe   = name.replace(/'/g, '&#39;');
+    const isHero = directUrl.includes('/cardheroes/');
+    const badge  = isHero ? '<span class="dp-hero-badge">HERO</span>' : '';
+    return `<div class="dp-card-wrap${isHero ? ' is-hero' : ''}">` +
+      `<img class="deck-preview-img" src="${src}" alt="${safe}" title="${safe}"` +
+      ` onerror="this.style.opacity='.25'">` +
+      badge +
+      `</div>`;
   });
-  sendMessage();
+  const slots = Array(Math.max(0, 8 - imgs.length))
+    .fill('<div class="dp-card-wrap"><div class="deck-preview-slot"></div></div>');
+  preview.innerHTML = imgs.join('') + slots.join('');
 }
 
-function quickCoach(text) {
-  document.getElementById('chat-input').value = text;
-  showView('coach');
-  document.querySelectorAll('.nav-item').forEach(n => {
-    if (n.textContent.trim().includes('AI Coach')) {
-      document.querySelectorAll('.nav-item').forEach(x => x.classList.remove('active'));
-      n.classList.add('active');
-    }
-  });
-  sendMessage();
-}
-
-async function sendMessage() {
-  if (isStreaming) return;
-  const input = document.getElementById('chat-input');
-  const text = input.value.trim();
-  if (!text) return;
-
-  isStreaming = true;
-  input.value = '';
-  input.style.height = 'auto';
-  document.getElementById('send-btn').disabled = true;
-
-  // Add user message
-  appendMessage('user', text);
-  conversationHistory.push({ role: 'user', content: text });
-
-  // Typing indicator
-  const typingId = 'typing-' + Date.now();
-  const msgs = document.getElementById('messages');
-  msgs.insertAdjacentHTML('beforeend', `
-    <div class="msg assistant" id="${typingId}">
-      <div class="msg-avatar">AI</div>
-      <div class="msg-body">
-        <div class="msg-name">ClashCoach</div>
-        <div class="typing"><span></span><span></span><span></span></div>
-      </div>
-    </div>`);
-  msgs.scrollTop = msgs.scrollHeight;
-
-  try {
-    const response = await fetch(API + '/coach/chat', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        message: text,
-        player_tag: '#ZK2026',
-        player_trophies: 7842,
-        current_deck: ['Hog Rider', 'Skeletons', 'Cannon', 'Fireball', 'Ice Golem', 'Musketeer', 'Arrows', 'Balloon'],
-        conversation_history: conversationHistory.slice(-10)
-      })
-    });
-
-    // Replace typing with empty bubble
-    document.getElementById(typingId).remove();
-    const bubbleId = 'bubble-' + Date.now();
-    msgs.insertAdjacentHTML('beforeend', `
-      <div class="msg assistant">
-        <div class="msg-avatar">AI</div>
-        <div class="msg-body">
-          <div class="msg-name">ClashCoach</div>
-          <div class="msg-bubble" id="${bubbleId}"></div>
-        </div>
-      </div>`);
-
-    const bubble = document.getElementById(bubbleId);
-    let fullText = '';
-
-    const reader = response.body.getReader();
-    const decoder = new TextDecoder();
-
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      const chunk = decoder.decode(value);
-      for (const line of chunk.split('\n')) {
-        if (!line.startsWith('data: ')) continue;
-        try {
-          const data = JSON.parse(line.slice(6));
-          if (data.type === 'text') {
-            fullText += data.content;
-            bubble.textContent = fullText;
-            msgs.scrollTop = msgs.scrollHeight;
-          }
-        } catch {}
-      }
-    }
-
-    conversationHistory.push({ role: 'assistant', content: fullText });
-
-  } catch (err) {
-    document.getElementById(typingId)?.remove();
-    appendMessage('assistant', '⚠ Could not reach backend. Make sure the server is running on localhost:8000.');
-  }
-
-  isStreaming = false;
-  document.getElementById('send-btn').disabled = false;
-  input.focus();
-}
-
-function appendMessage(role, text) {
-  const msgs = document.getElementById('messages');
-  const time = new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
-  if (role === 'user') {
-    msgs.insertAdjacentHTML('beforeend', `
-      <div class="msg user">
-        <div class="msg-avatar" style="background:var(--gold)">ZK</div>
-        <div class="msg-body">
-          <div class="msg-name">${time}</div>
-          <div class="msg-bubble">${text}</div>
-        </div>
-      </div>`);
-  }
-  msgs.scrollTop = msgs.scrollHeight;
-}
-
-// ── Battle Analyzer ──────────────────────────────────────────────────────────
 function loadBattleForm(playerDeck, oppDeck, result) {
   document.getElementById('player-deck').value = playerDeck === 'Hog 2.6'
     ? 'Hog Rider, Skeletons, Cannon, Fireball, Ice Golem, Musketeer, Arrows, Balloon'
@@ -885,10 +1426,8 @@ function loadBattleForm(playerDeck, oppDeck, result) {
     'Miner Wall Breakers': 'Miner, Wall Breakers, Goblin Barrel, Mega Knight, Skeleton Army, Log, Arrows, Princess'
   };
   document.getElementById('opp-deck').value = deckMap[oppDeck] || oppDeck;
-  document.getElementById('battle-result').value = result;
-  document.getElementById('trophy-change').value = result === 'victory' ? 30 : -18;
-  document.getElementById('crowns-earned').value = result === 'victory' ? 2 : 1;
-  document.getElementById('crowns-lost').value = result === 'victory' ? 1 : 2;
+  refreshDeckPreview('player-deck', 'player-deck-preview');
+  refreshDeckPreview('opp-deck', 'opp-deck-preview');
 
   showView('battles');
   document.querySelectorAll('.nav-item').forEach(n => {
@@ -900,6 +1439,7 @@ function loadBattleForm(playerDeck, oppDeck, result) {
 }
 
 async function analyzeBattle() {
+  if (!requireAuth('Sign in to get AI analysis of your battles.')) return;
   const btn = document.getElementById('analyze-btn');
   btn.disabled = true;
   btn.textContent = '⏳ Analyzing...';
@@ -907,46 +1447,71 @@ async function analyzeBattle() {
   document.getElementById('report-content').style.display = 'none';
 
   const playerDeck = document.getElementById('player-deck').value.split(',').map(s => s.trim()).filter(Boolean);
-  const oppDeck = document.getElementById('opp-deck').value.split(',').map(s => s.trim()).filter(Boolean);
+  const oppDeck    = document.getElementById('opp-deck').value.split(',').map(s => s.trim()).filter(Boolean);
+
+  const safeFloat = id => parseFloat(document.getElementById(id)?.value) || 0;
+  const safeInt   = id => parseInt(document.getElementById(id)?.value)   || 0;
+  const safeJson  = id => { try { return JSON.parse(document.getElementById(id)?.value || '{}'); } catch { return {}; } };
 
   try {
     const r = await fetch(API + '/battles/analyze', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        player_tag: '#ZK2026',
-        player_deck: playerDeck,
+        player_tag:    getTag(),
+        player_deck:   playerDeck,
         opponent_deck: oppDeck,
-        result: document.getElementById('battle-result').value,
-        crowns_earned: parseInt(document.getElementById('crowns-earned').value),
-        crowns_lost: parseInt(document.getElementById('crowns-lost').value),
-        duration_seconds: parseInt(document.getElementById('battle-duration').value),
-        trophy_change: parseInt(document.getElementById('trophy-change').value),
-        player_trophies: parseInt(document.getElementById('battle-trophies').value)
+        result:        document.getElementById('battle-result').value,
+        crowns_earned: safeInt('crowns-earned'),
+        crowns_lost:   safeInt('crowns-lost'),
+        duration_seconds: safeInt('battle-duration'),
+        trophy_change: safeInt('trophy-change'),
+        player_trophies: 0,
+        elixir_leaked:  safeFloat('elixir-leaked'),
+        opp_elixir_leaked: safeFloat('opp-elixir-leaked'),
+        player_king_hp: safeInt('player-king-hp'),
+        player_princess_towers_remaining: safeInt('player-princess-towers'),
+        player_tower_damage_taken: safeInt('player-tower-damage'),
+        opp_king_hp:    safeInt('opp-king-hp'),
+        opp_princess_towers_remaining: safeInt('opp-princess-towers'),
+        opp_tower_damage_taken: safeInt('opp-tower-damage'),
+        player_card_levels: safeJson('player-card-levels'),
+        opp_card_levels:    safeJson('opp-card-levels'),
+        battle_notes:       '',
       })
     });
 
     const data = await r.json();
-    const rep = data.report;
+    const rep   = data.report;
     const score = rep.performance_score || 0;
+    const effColor = {excellent:'var(--green)',good:'var(--green)',average:'var(--gold)',poor:'var(--red)'}[rep.elixir_efficiency_rating] || 'var(--text3)';
 
     const content = document.getElementById('report-content');
     content.innerHTML = `
+      ${rep.matchup_summary ? `
+      <div class="report-section tip">
+        <div class="report-section-label">⚔ MATCHUP BREAKDOWN</div>
+        <p>${rep.matchup_summary}</p>
+      </div>` : ''}
       <div class="report-section bad">
-        <div class="report-section-label">⚠ BIGGEST MISTAKE</div>
-        <p>${rep.biggest_mistake}</p>
+        <div class="report-section-label">⚠ YOUR MISTAKES</div>
+        <p>${rep.player_mistakes}</p>
       </div>
       <div class="report-section good">
-        <div class="report-section-label">✓ BEST PLAY</div>
-        <p>${rep.best_play}</p>
+        <div class="report-section-label">✓ WHAT TO DO DIFFERENTLY</div>
+        <p>${rep.player_corrections}</p>
+      </div>
+      <div class="report-section bad">
+        <div class="report-section-label">🎯 OPPONENT'S MISTAKES</div>
+        <p>${rep.opponent_mistakes}</p>
+      </div>
+      <div class="report-section good">
+        <div class="report-section-label">⚡ HOW TO CAPITALIZE</div>
+        <p>${rep.how_to_capitalize}</p>
       </div>
       <div class="report-section tip">
-        <div class="report-section-label">💡 FOCUS AREA</div>
-        <p>${rep.focus_area}</p>
-      </div>
-      <div class="report-section tip">
-        <div class="report-section-label">⚔ MATCHUP INSIGHT</div>
-        <p>${rep.key_matchup_insight}</p>
+        <div class="report-section-label">💡 KEY MATCHUP TIP</div>
+        <p>${rep.key_tip}</p>
       </div>
       <div class="score-bar-wrap">
         <div class="score-label">
@@ -958,7 +1523,8 @@ async function analyzeBattle() {
         </div>
       </div>
       <div style="font-size:11px;color:var(--text3);margin-top:4px">
-        Elixir efficiency: ${rep.elixir_efficiency_rating} · ${data.tokens_used} tokens · ${data.model}
+        Elixir efficiency: <span style="color:${effColor}">${rep.elixir_efficiency_rating}</span>
+        · ${data.tokens_used} tokens · ${data.model}
       </div>`;
 
     content.style.display = 'flex';
@@ -974,34 +1540,451 @@ async function analyzeBattle() {
   btn.textContent = '🤖 Analyze with AI';
 }
 
-// ── Deck Lab ─────────────────────────────────────────────────────────────────
-async function analyzeDeck() {
-  const btn = document.getElementById('deck-btn');
-  btn.disabled = true;
-  btn.textContent = '⏳ Analyzing...';
-  document.getElementById('deck-empty').style.display = 'none';
+// ── Model Settings (matchup tab) ─────────────────────────────────────────────
 
-  const cards = document.getElementById('deck-cards').value.split(',').map(s => s.trim()).filter(Boolean);
-  const trophies = parseInt(document.getElementById('deck-trophies').value);
-  const playstyle = document.getElementById('deck-playstyle').value;
+const MODEL_SETTINGS_KEY = 'cr_model_settings';
+
+const MODEL_PRESETS = {
+  anthropic: { baseUrl: '', model: '', apiKey: '' },
+  ollama:    { baseUrl: 'http://localhost:11434/v1', model: 'qwen2.5:14b', apiKey: 'ollama' },
+  openrouter:{ baseUrl: 'https://openrouter.ai/api/v1', model: 'qwen/qwen3-235b-a22b:free', apiKey: '' },
+  lmstudio:  { baseUrl: 'http://localhost:1234/v1', model: 'qwen2.5-14b-instruct', apiKey: 'lm-studio' },
+};
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function getModelSettings() {
+  try { return JSON.parse(localStorage.getItem(MODEL_SETTINGS_KEY) || 'null'); } catch { return null; }
+}
+
+function toggleModelSettings() {
+  const body    = document.getElementById('model-settings-body');
+  const chevron = document.getElementById('model-chevron');
+  const isOpen  = body.classList.toggle('open');
+  chevron.classList.toggle('open', isOpen);
+}
+
+function applyModelPreset(key) {
+  const p = MODEL_PRESETS[key];
+  if (!p) return;
+  document.getElementById('ms-base-url').value = p.baseUrl;
+  document.getElementById('ms-model').value    = p.model;
+  document.getElementById('ms-api-key').value  = p.apiKey;
+  onModelFieldChange();
+}
+
+function onModelFieldChange() {
+  const baseUrl = document.getElementById('ms-base-url').value.trim();
+  const model   = document.getElementById('ms-model').value.trim();
+  document.getElementById('ms-save-btn').disabled = !(baseUrl && model);
+}
+
+function _refreshModelBadge() {
+  const cfg    = getModelSettings();
+  const badge  = document.getElementById('model-badge');
+  const clearB = document.getElementById('ms-clear-btn');
+  if (cfg) {
+    try {
+      badge.textContent = cfg.model + ' · ' + new URL(cfg.baseUrl).hostname;
+    } catch {
+      badge.textContent = cfg.model + ' · ' + cfg.baseUrl;
+    }
+    badge.className = 'model-settings-badge custom';
+    clearB.style.display = '';
+  } else {
+    badge.textContent = 'Default (Claude)';
+    badge.className = 'model-settings-badge';
+    clearB.style.display = 'none';
+  }
+}
+
+function saveModelSettings() {
+  const baseUrl = document.getElementById('ms-base-url').value.trim();
+  const model   = document.getElementById('ms-model').value.trim();
+  const apiKey  = document.getElementById('ms-api-key').value.trim();
+  if (!baseUrl || !model) return;
+  localStorage.setItem(MODEL_SETTINGS_KEY, JSON.stringify({ baseUrl, model, apiKey }));
+  _refreshModelBadge();
+  const btn = document.getElementById('ms-save-btn');
+  btn.textContent = 'Saved ✓';
+  setTimeout(() => { btn.textContent = 'Save'; }, 2000);
+}
+
+function clearModelSettings() {
+  localStorage.removeItem(MODEL_SETTINGS_KEY);
+  document.getElementById('ms-base-url').value = '';
+  document.getElementById('ms-model').value    = '';
+  document.getElementById('ms-api-key').value  = '';
+  _refreshModelBadge();
+  onModelFieldChange();
+}
+
+// Restore saved settings into the form fields on page load
+(function _initModelSettings() {
+  const cfg = getModelSettings();
+  if (cfg) {
+    document.getElementById('ms-base-url').value = cfg.baseUrl;
+    document.getElementById('ms-model').value    = cfg.model;
+    document.getElementById('ms-api-key').value  = cfg.apiKey;
+    onModelFieldChange();
+  }
+  _refreshModelBadge();
+})();
+
+// ── Matchup Analyzer ─────────────────────────────────────────────────────────
+async function loadLatestMatchup() {
+  if (!playerTag) return;
+  const playerInput = document.getElementById('player-deck');
+  const oppInput    = document.getElementById('opp-deck');
+  playerInput.value = '';
+  oppInput.value    = '';
+  playerInput.placeholder = 'Loading most recent matchup…';
+  oppInput.placeholder    = 'Loading most recent matchup…';
 
   try {
-    const r = await fetch(`${API}/decks/analyze?player_trophies=${trophies}&playstyle=${playstyle}`, {
+    const r = await fetch(`${API}/battles/${encodeURIComponent(playerTag)}?limit=1`);
+    const data = await r.json();
+    const b = data.battles?.[0];
+    if (b) {
+      const playerDeck = typeof b.deck === 'string' ? JSON.parse(b.deck) : (b.deck || []);
+      const oppDeck    = typeof b.opponent_deck === 'string' ? JSON.parse(b.opponent_deck) : (b.opponent_deck || []);
+      const playerImgs = [];
+      const oppImgs    = [];
+      playerInput.value = playerDeck.join(', ');
+      oppInput.value    = oppDeck.join(', ');
+      playerInput.placeholder = '';
+      oppInput.placeholder    = '';
+      _playerDeckImgs = playerImgs;
+      _oppDeckImgs    = oppImgs;
+      refreshDeckPreview('player-deck', 'player-deck-preview', playerImgs);
+      refreshDeckPreview('opp-deck',    'opp-deck-preview',    oppImgs);
+
+      // also populate hidden stat fields for analyzeFromHistory compatibility
+      const set = (id, val) => { const el = document.getElementById(id); if (el) el.value = val; };
+      set('battle-result',  b.result || 'defeat');
+      set('crowns-earned',  b.crowns_earned  || 0);
+      set('crowns-lost',    b.crowns_lost    || 0);
+      set('trophy-change',  b.trophy_change  || 0);
+      set('elixir-leaked',  b.elixir_leaked  || 0);
+      set('opp-elixir-leaked', b.opp_elixir_leaked || 0);
+      set('player-king-hp', b.player_king_hp || 0);
+      set('player-princess-towers', b.player_princess_towers_remaining ?? 2);
+      set('player-tower-damage',    b.player_tower_damage_taken || 0);
+      set('opp-king-hp',    b.opp_king_hp    || 0);
+      set('opp-princess-towers', b.opp_princess_towers_remaining ?? 2);
+      set('opp-tower-damage',    b.opp_tower_damage_taken || 0);
+      set('player-card-levels', JSON.stringify(
+        typeof b.player_card_levels === 'string' ? JSON.parse(b.player_card_levels) : (b.player_card_levels || {})
+      ));
+      set('opp-card-levels', JSON.stringify(
+        typeof b.opp_card_levels === 'string' ? JSON.parse(b.opp_card_levels) : (b.opp_card_levels || {})
+      ));
+    } else {
+      playerInput.placeholder = 'No battles found — enter cards manually';
+      oppInput.placeholder    = 'No battles found — enter cards manually';
+    }
+  } catch {
+    playerInput.placeholder = 'Could not load — enter cards manually';
+    oppInput.placeholder    = 'Could not load — enter cards manually';
+  }
+}
+
+async function previewMatchup() {
+  if (!requireAuth('Sign in to use the Matchup Analyzer.')) return;
+  const btn = document.getElementById('analyze-btn');
+  const reportEmpty   = document.getElementById('report-empty');
+  const reportContent = document.getElementById('report-content');
+
+  const progressContainer = document.getElementById('progress-container');
+  const progressBar       = document.getElementById('progress-bar');
+
+  btn.disabled = true;
+  btn.textContent = '⏳ Analyzing…';
+  reportEmpty.style.display = 'none';
+  reportContent.style.display = 'none';
+  document.getElementById('feedback-section').style.display = 'none';
+  document.getElementById('feedback-thanks').style.display = 'none';
+  document.getElementById('feedback-text').value = '';
+
+  // Start progress bar
+  progressBar.className = 'progress-bar';
+  progressBar.style.width = '0%';
+  progressContainer.style.display = 'block';
+  // Trigger reflow so animation starts from 0
+  void progressBar.offsetWidth;
+  progressBar.classList.add('animating');
+
+  const playerDeck = document.getElementById('player-deck').value.split(',').map(s => s.trim()).filter(Boolean);
+  const oppDeck    = document.getElementById('opp-deck').value.split(',').map(s => s.trim()).filter(Boolean);
+
+  if (playerDeck.length < 2 || oppDeck.length < 2) {
+    reportEmpty.textContent = '⚠ Enter at least 2 cards in each deck.';
+    reportEmpty.style.display = 'block';
+    btn.disabled = false;
+    btn.textContent = '🔮 Preview Matchup';
+    progressContainer.style.display = 'none';
+    progressBar.className = 'progress-bar';
+    return;
+  }
+
+  // Read card levels and image URLs stored from latest matchup load
+  const safeJsonField = id => {
+    try { return JSON.parse(document.getElementById(id)?.value || '{}'); } catch { return {}; }
+  };
+  const playerCardLevels = safeJsonField('player-card-levels');
+  const oppCardLevels    = safeJsonField('opp-card-levels');
+
+  const modelCfg = getModelSettings();
+
+  try {
+    const r = await fetch(API + '/matchup/preview', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(cards)
+      body: JSON.stringify({
+        player_deck: playerDeck,
+        opp_deck: oppDeck,
+        player_card_levels: playerCardLevels,
+        opp_card_levels: oppCardLevels,
+        player_deck_imgs: _playerDeckImgs,
+        opp_deck_imgs: _oppDeckImgs,
+        llm_config: modelCfg
+          ? { base_url: modelCfg.baseUrl, api_key: modelCfg.apiKey, model: modelCfg.model }
+          : undefined,
+      }),
+    });
+    let data;
+    try { data = await r.json(); } catch { data = {}; }
+    if (!r.ok) {
+      const rawDetail = data?.detail;
+      const detail = Array.isArray(rawDetail)
+        ? rawDetail.map(e => e?.msg || JSON.stringify(e)).join('; ')
+        : (rawDetail || `HTTP ${r.status}`);
+      reportEmpty.textContent = `⚠ ${detail}`;
+      reportEmpty.style.display = 'block';
+      btn.disabled = false;
+      btn.textContent = '🔮 Preview Matchup';
+      return;
+    }
+    const rep = data.preview;
+
+    const youPct = rep.player_win_pct;
+    const oppPct = 100 - youPct;
+    const winColor  = youPct > 52 ? 'var(--green)' : youPct < 48 ? 'var(--red)' : 'var(--gold)';
+    const oppColor  = oppPct > 52 ? 'var(--red)'   : oppPct < 48 ? 'var(--green)' : 'var(--gold)';
+
+    reportContent.innerHTML = `
+      <div class="matchup-win-bar">
+        <div class="matchup-win-label">
+          <span style="color:${winColor};font-size:15px;font-weight:800">YOU ${youPct}%</span>
+          <span style="color:var(--text3);font-size:11px;text-align:center;flex:1;padding:0 8px">${escapeHtml(rep.matchup_label)}</span>
+          <span style="color:${oppColor};font-size:15px;font-weight:800">${oppPct}% OPP</span>
+        </div>
+        <div class="matchup-win-track">
+          <div class="matchup-win-you" style="width:${youPct}%"></div>
+          <div class="matchup-win-opp"></div>
+        </div>
+      </div>
+
+      <div class="report-section" style="border-left-color:var(--text3)">
+        <div class="report-section-label" style="color:var(--text3)">WHY THIS SPLIT</div>
+        <p>${escapeHtml(rep.win_reasoning)}</p>
+      </div>
+
+      <div class="report-section tip">
+        <div class="report-section-label">⚡ SINGLE ELIXIR (0:00–2:00)</div>
+        <p>${escapeHtml(rep.single_elixir)}</p>
+      </div>
+
+      <div class="report-section tip">
+        <div class="report-section-label">⚡⚡ DOUBLE &amp; TRIPLE ELIXIR (2:00–5:00)</div>
+        <p>${escapeHtml(rep.double_elixir)}</p>
+      </div>
+
+      <div style="font-size:11px;color:var(--text3);margin-top:4px">
+        ${data.tokens_used} tokens · ${escapeHtml(data.model)}
+      </div>`;
+
+    reportContent.style.display = 'flex';
+    reportContent.style.flexDirection = 'column';
+    reportContent.style.gap = '10px';
+    document.getElementById('feedback-section').style.display = 'block';
+
+  } catch (err) {
+    console.error('previewMatchup error:', err);
+    let msg = `⚠ Analysis failed: ${err?.message || err}`;
+    reportEmpty.textContent = msg;
+    reportEmpty.style.display = 'block';
+  }
+
+  // Complete and fade out progress bar
+  progressBar.classList.remove('animating');
+  progressBar.classList.add('complete');
+  setTimeout(() => {
+    progressContainer.style.display = 'none';
+    progressBar.className = 'progress-bar';
+    progressBar.style.width = '0%';
+  }, 400);
+
+  btn.disabled = false;
+  btn.textContent = '🔮 Preview Matchup';
+}
+
+async function submitMatchupFeedback() {
+  const text = document.getElementById('feedback-text').value.trim();
+  if (!text) return;
+  const playerDeck = document.getElementById('player-deck').value.split(',').map(s => s.trim()).filter(Boolean);
+  const oppDeck    = document.getElementById('opp-deck').value.split(',').map(s => s.trim()).filter(Boolean);
+  try {
+    await fetch(API + '/matchup/feedback', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ player_deck: playerDeck, opp_deck: oppDeck, feedback: text }),
+    });
+  } catch { /* best-effort */ }
+  document.getElementById('feedback-text').value = '';
+  document.getElementById('feedback-thanks').style.display = 'inline';
+}
+
+// ── Deck Lab ─────────────────────────────────────────────────────────────────
+async function loadDeckLabDeck() {
+  if (!playerTag) return;
+  const input = document.getElementById('deck-cards');
+  const subtitle = document.getElementById('deck-lab-subtitle');
+  input.placeholder = 'Loading most recent deck…';
+  input.value = '';
+  try {
+    const r = await fetch(`${API}/battles/${encodeURIComponent(playerTag)}?limit=1`);
+    const data = await r.json();
+    const battle = data.battles?.[0];
+    if (battle) {
+      const deck = typeof battle.player_deck === 'string'
+        ? JSON.parse(battle.player_deck)
+        : (battle.player_deck || []);
+      input.value = deck.join(', ');
+      subtitle.textContent = `Most recent deck · ${battle.game_mode || 'Ladder'} · ${timeAgo(battle.played_at)}`;
+    } else {
+      input.placeholder = 'No battles found — enter cards manually';
+    }
+  } catch {
+    input.placeholder = 'Could not load deck — enter cards manually';
+  }
+}
+
+async function analyzeDeck() {
+  const btn     = document.getElementById('deck-btn');
+  const empty   = document.getElementById('deck-empty');
+  const content = document.getElementById('deck-content');
+  btn.disabled = true;
+  btn.textContent = '⏳ Analyzing…';
+  empty.style.display = 'none';
+  content.style.display = 'none';
+
+  const cards    = document.getElementById('deck-cards').value.split(',').map(s => s.trim()).filter(Boolean);
+  const gameMode = document.getElementById('deck-gamemode').value;
+
+  if (cards.length < 2) {
+    empty.textContent = '⚠ Enter at least 2 cards to analyze.';
+    empty.style.display = 'block';
+    btn.disabled = false;
+    btn.textContent = '🃏 Analyze Deck';
+    return;
+  }
+
+  const params = new URLSearchParams({ game_mode: gameMode });
+  if (playerTag) params.set('player_tag', playerTag);
+
+  try {
+    const r = await fetch(`${API}/decks/analyze?${params}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(cards),
     });
     const data = await r.json();
+    if (!r.ok) {
+      empty.textContent = `⚠ ${data?.detail || 'Analysis failed.'}`;
+      empty.style.display = 'block';
+      btn.disabled = false;
+      btn.textContent = '🃏 Analyze Deck';
+      return;
+    }
 
-    const content = document.getElementById('deck-content');
+    const rep   = data.report;
+    const score = rep.deck_score;
+    const scoreColor = score >= 8 ? 'var(--green)' : score >= 6 ? 'var(--gold)' : 'var(--red)';
+    const scorePct   = score * 10;
+
+    const subsHtml = rep.substitutions?.length
+      ? rep.substitutions.map(s => `
+          <div style="background:var(--bg4);border-radius:6px;padding:10px 12px;margin-top:6px">
+            <div style="font-size:12px;font-weight:700;margin-bottom:4px">
+              <span style="color:var(--red)">− ${s.remove}</span>
+              <span style="color:var(--text3);margin:0 6px">→</span>
+              <span style="color:var(--green)">+ ${s.add}</span>
+            </div>
+            <div style="font-size:12px;color:var(--text2)">${s.reason}</div>
+          </div>`).join('')
+      : '<div style="font-size:12px;color:var(--green);margin-top:6px">✓ No substitutions needed — this deck is near-optimal.</div>';
+
     content.innerHTML = `
-      <div style="background:var(--bg3);border-left:3px solid var(--gold);border-radius:8px;padding:14px;font-size:13.5px;color:var(--text2);line-height:1.65;white-space:pre-wrap">${data.analysis}</div>
-      <div style="font-size:11px;color:var(--text3);margin-top:6px">${data.tokens_used} tokens used</div>`;
-    content.style.display = 'block';
+      <div class="score-bar-wrap">
+        <div class="score-label">
+          <span style="color:var(--text3);font-size:11px;letter-spacing:.6px">DECK SCORE</span>
+          <span style="font-size:18px;font-weight:800;color:${scoreColor}">${score}<span style="font-size:12px;color:var(--text3)">/10</span></span>
+        </div>
+        <div class="score-bar-bg">
+          <div class="score-bar-fill" style="width:${scorePct}%;background:${scoreColor}"></div>
+        </div>
+        <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--text3);margin-top:4px">
+          <span>${rep.archetype}</span>
+          <span>Avg elixir: ${rep.avg_elixir}</span>
+        </div>
+      </div>
+
+      <div class="report-section tip">
+        <div class="report-section-label">🏆 WIN CONDITION</div>
+        <p>${rep.win_condition}</p>
+      </div>
+
+      <div class="report-section" style="border-left-color:var(--text3)">
+        <div class="report-section-label" style="color:var(--text3)">📊 META STANDING</div>
+        <p>${rep.meta_standing}</p>
+      </div>
+
+      <div class="report-section good">
+        <div class="report-section-label">✓ STRENGTHS</div>
+        <ul style="margin:0;padding-left:16px;font-size:13px;color:var(--text2);line-height:1.7">
+          ${rep.strengths.map(s => `<li>${s}</li>`).join('')}
+        </ul>
+      </div>
+
+      <div class="report-section bad">
+        <div class="report-section-label">⚠ WEAKNESSES</div>
+        <ul style="margin:0;padding-left:16px;font-size:13px;color:var(--text2);line-height:1.7">
+          ${rep.weaknesses.map(w => `<li>${w}</li>`).join('')}
+        </ul>
+      </div>
+
+      <div class="report-section tip">
+        <div class="report-section-label">🔄 SUBSTITUTION SUGGESTIONS</div>
+        ${subsHtml}
+      </div>
+
+      <div style="font-size:11px;color:var(--text3);margin-top:2px">${data.tokens_used} tokens · ${data.model}</div>`;
+
+    content.style.display = 'flex';
+    content.style.flexDirection = 'column';
+    content.style.gap = '10px';
 
   } catch {
-    document.getElementById('deck-empty').textContent = '⚠ Analysis failed. Check backend is running.';
-    document.getElementById('deck-empty').style.display = 'block';
+    empty.textContent = '⚠ Analysis failed. Check backend is running.';
+    empty.style.display = 'block';
   }
 
   btn.disabled = false;
@@ -1039,8 +2022,406 @@ async function analyzeTrends() {
   }
 }
 
+// ── Battle History ────────────────────────────────────────────────────────────
+
+// Slug overrides used as fallback when no direct URL is available
+const CARD_SLUG_OVERRIDES = {
+  'p.e.k.k.a': 'pekka',
+  'mini p.e.k.k.a': 'mini-pekka',
+  'the log': 'the-log',
+  'x-bow': 'x-bow',
+  'goblin giant': 'goblin-giant',
+  'royal giant': 'royal-giant',
+  'electro giant': 'electro-giant',
+  'mega knight': 'mega-knight',
+  'night witch': 'night-witch',
+  'lava hound': 'lava-hound',
+  'baby dragon': 'baby-dragon',
+  'ice wizard': 'ice-wizard',
+  'battle ram': 'battle-ram',
+  'dark prince': 'dark-prince',
+  'bomb tower': 'bomb-tower',
+  'barbarian barrel': 'barbarian-barrel',
+  'royal delivery': 'royal-delivery',
+  'giant snowball': 'giant-snowball',
+  'electro wizard': 'electro-wizard',
+  'ice spirit': 'ice-spirit',
+  'fire spirit': 'fire-spirit',
+  'electro spirit': 'electro-spirit',
+  'goblin barrel': 'goblin-barrel',
+  'goblin hut': 'goblin-hut',
+  'dart goblin': 'dart-goblin',
+  'goblin gang': 'goblin-gang',
+  'goblin drill': 'goblin-drill',
+  'goblin cage': 'goblin-cage',
+  'goblin demolisher': 'goblin-demolisher',
+  'wall breakers': 'wall-breakers',
+  'hog rider': 'hog-rider',
+  'skeleton army': 'skeleton-army',
+  'skeleton dragons': 'skeleton-dragons',
+  'skeleton king': 'skeleton-king',
+  'three musketeers': 'three-musketeers',
+  'inferno dragon': 'inferno-dragon',
+  'inferno tower': 'inferno-tower',
+  'witch': 'witch',
+  'valkyrie': 'valkyrie',
+  'musketeer': 'musketeer',
+  'giant skeleton': 'giant-skeleton',
+  'bomb goblin': 'bomb-goblin',
+  'lumberjack': 'lumberjack',
+  'magic archer': 'magic-archer',
+  'mega minion': 'mega-minion',
+  'flying machine': 'flying-machine',
+  'cannon cart': 'cannon-cart',
+  'elite barbarians': 'elite-barbarians',
+  'royal hogs': 'royal-hogs',
+  'royal recruits': 'royal-recruits',
+  'golden knight': 'golden-knight',
+  'mighty miner': 'mighty-miner',
+  'archer queen': 'archer-queen',
+  'monk': 'monk',
+  'phoenix': 'phoenix',
+  'little prince': 'little-prince',
+  'devious jester': 'devious-jester',
+  'berserker': 'berserker',
+  'vines': 'vines',
+  'zappies': 'zappies',
+};
+
+function cardSlug(name) {
+  const lower = name.toLowerCase().trim();
+  return CARD_SLUG_OVERRIDES[lower] || lower.replace(/[^a-z0-9-]/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '');
+}
+
+// Route card images through the local backend proxy so file:// pages
+// aren't blocked by CDN referrer policies.
+// _v=2 busts any browser-cached transparent-pixel responses from previous
+// proxy versions that lacked the CDN fallback chain.
+function proxiedCardUrl(directUrl, name) {
+  if (directUrl) return `${API}/card-img?_v=2&url=${encodeURIComponent(directUrl)}`;
+  return `${API}/card-img?_v=2&name=${encodeURIComponent(name)}`;
+}
+
+function cardImg(name, directUrl) {
+  const src = proxiedCardUrl(directUrl || '', name);
+  const safe = name.replace(/'/g, '&#39;');
+  // Cards stored with a cardheroes/ URL are hero-level (evo=2).
+  // When the hero CDN art is unavailable the proxy falls back to base art,
+  // so we add a purple border + HERO badge to make the level visible.
+  const isHero = directUrl && directUrl.includes('/cardheroes/');
+  const badge  = isHero ? '<span class="bh-hero-badge">HERO</span>' : '';
+  return `<div class="bh-card-wrap${isHero ? ' is-hero' : ''}">` +
+    `<img class="bh-card-img" src="${src}" alt="${safe}" title="${safe}"` +
+    ` onerror="this.src='${API}/card-img?_v=2&name=${encodeURIComponent(name)}'">` +
+    badge +
+    `</div>`;
+}
+
+function gameModeName(raw) {
+  const m = (raw || '').toLowerCase();
+  if (m.includes('pathoflegend') || m.includes('ranked')) return 'Path of Legends';
+  if (m.includes('grandchallenge') || m.includes('challenge')) return 'Challenge';
+  if (m.includes('friendly')) return 'Friendly';
+  if (m.includes('trail') || m.includes('training')) return 'Training';
+  if (m.includes('crazy')) return 'Crazy Arena';
+  if (m.includes('pvp') || m.includes('ladder')) return 'Ladder';
+  if (raw) return raw.replace(/([A-Z])/g, ' $1').replace(/[_]/g, ' ').trim();
+  return 'Ladder';
+}
+
+function timeAgo(isoString) {
+  const diff = Math.floor((Date.now() - new Date(isoString)) / 1000);
+  if (diff < 60)    return `${diff}s ago`;
+  if (diff < 3600)  return `${Math.floor(diff/60)}m ago`;
+  if (diff < 86400) return `${Math.floor(diff/3600)}h ago`;
+  const d = Math.floor(diff/86400);
+  return d === 1 ? 'yesterday' : `${d}d ago`;
+}
+
+function renderBattle(b) {
+  const playerDeck   = typeof b.deck  === 'string' ? JSON.parse(b.deck)  : (b.deck  || []);
+  const opponentDeck = typeof b.opponent_deck === 'string' ? JSON.parse(b.opponent_deck) : (b.opponent_deck || []);
+  const playerImgs   = [];
+  const oppImgs      = [];
+
+  const isWin  = b.result === 'victory';
+  const isDraw = b.crowns_earned === b.crowns_lost;
+  const resultClass    = isDraw ? 'bh-draw' : isWin ? 'bh-win' : 'bh-loss';
+  const cardEdgeClass  = isDraw ? 'bh-card-draw' : isWin ? 'bh-card-win' : 'bh-card-loss';
+  const resultLabel    = isDraw ? 'DRAW' : isWin ? 'WIN' : 'LOSS';
+
+  const trophy = isDraw ? 0 : b.trophy_change;
+  const trophyHtml = trophy != null
+    ? `<div class="bh-trophy" style="color:${trophy > 0 ? 'var(--green)' : trophy < 0 ? 'var(--red)' : 'var(--text3)'}">
+        ${trophy > 0 ? '+' : ''}${trophy} 🏆
+       </div>`
+    : '';
+
+  const playerName = b.player_name || playerTag || 'You';
+  const oppName    = b.opponent_name || b.opponent_tag || 'Opponent';
+  const playerTrophyBadge = b.player_trophies ? `<span class="bh-player-trophies">${b.player_trophies.toLocaleString()} 🏆</span>` : '';
+  const oppTrophyBadge    = b.opponent_trophies ? `<span class="bh-player-trophies">${b.opponent_trophies.toLocaleString()} 🏆</span>` : '';
+
+  const playerPolBadge = (b.player_pol_rank && b.player_pol_rank <= 10000)
+    ? `<span class="bh-pol-rank">#${b.player_pol_rank.toLocaleString()}</span>` : '';
+  const oppPolBadge = (b.opponent_pol_rank && b.opponent_pol_rank <= 10000)
+    ? `<span class="bh-pol-rank">#${b.opponent_pol_rank.toLocaleString()}</span>` : '';
+
+  const playerCards = playerDeck.slice(0, 8).map((name, i) => cardImg(name, playerImgs[i] || '')).join('');
+  const oppCards    = opponentDeck.slice(0, 8).map((name, i) => cardImg(name, oppImgs[i]   || '')).join('');
+
+  // Store full battle object on a global registry so the button can pass it
+  // without unsafe inline JSON encoding.
+  const battleKey = `bh_${b.id || Date.now()}_${Math.random().toString(36).slice(2)}`;
+  window._bhData = window._bhData || {};
+  window._bhData[battleKey] = b;
+
+  return `
+    <div class="bh-card ${cardEdgeClass}">
+
+      <!-- Left: result panel -->
+      <div class="bh-left">
+        <span class="bh-result-badge ${resultClass}">${resultLabel}</span>
+        <div class="bh-score">${b.crowns_earned}<span style="color:var(--text3);font-size:14px">–</span>${b.crowns_lost}</div>
+        <div class="bh-score-sub">CROWNS</div>
+        ${trophyHtml}
+        <div class="bh-time">${timeAgo(b.played_at)}</div>
+        <div class="bh-mode">${gameModeName(b.game_mode)}</div>
+      </div>
+
+      <!-- Right: decks -->
+      <div class="bh-right">
+        <div class="bh-deck-block">
+          <div class="bh-player-label ${isWin && !isDraw ? 'you' : 'opp'}">
+            ${playerName}
+            ${playerPolBadge}
+            ${playerTrophyBadge}
+          </div>
+          <div class="bh-cards">${playerCards}</div>
+        </div>
+
+        <div class="bh-vs-divider"><span class="bh-vs-text">VS</span></div>
+
+        <div class="bh-deck-block">
+          <div class="bh-player-label ${!isWin && !isDraw ? 'you' : 'opp'}"><span class="bh-opp-link" onclick="loadOpponentHistory('${b.opponent_tag}')">${oppName}</span> ${oppPolBadge} ${oppTrophyBadge}</div>
+          <div class="bh-cards">${oppCards}</div>
+        </div>
+
+        <div class="bh-footer">
+          <button class="bh-analyze-btn"
+            onclick="analyzeFromHistory(window._bhData['${battleKey}'])">
+            🤖 Analyze Matchup
+          </button>
+        </div>
+      </div>
+
+    </div>`;
+}
+
+async function loadBattleHistory() {
+  if (!requireAuth('Sign in to view your Battle History.')) return;
+  if (!playerTag) { openTagModal(); return; }
+
+  const list = document.getElementById('battle-history-list');
+  // Show skeletons
+  list.innerHTML = Array(6).fill('<div class="bh-skeleton"></div>').join('');
+
+  try {
+    const r = await fetch(`${API}/battles/${encodeURIComponent(playerTag)}?limit=25`);
+    if (!r.ok) throw new Error('fetch failed');
+    const data = await r.json();
+    const battles = data.battles || [];
+
+    const sub = document.getElementById('history-subtitle');
+    if (sub) sub.textContent = `${battles.length} battles · ${playerTag}`;
+
+    if (!battles.length) {
+      list.innerHTML = '<div style="text-align:center;padding:40px;color:var(--text3)">No battles yet — click ↻ Refresh to sync</div>';
+      return;
+    }
+
+    list.innerHTML = battles.map(renderBattle).join('');
+  } catch {
+    list.innerHTML = '<div style="text-align:center;padding:40px;color:var(--red)">⚠ Failed to load battles. Is the backend running?</div>';
+  }
+}
+
+async function loadOpponentHistory(oppTag) {
+  if (!oppTag) return;
+  playerTag = oppTag;
+  localStorage.setItem('cr_player_tag', oppTag);
+  updateSidebar({ tag: oppTag, name: oppTag, trophies: 0 });
+  await syncPlayer(oppTag);
+}
+
+async function syncAndReloadHistory() {
+  if (!playerTag) { openTagModal(); return; }
+  await syncPlayer(playerTag);
+  await loadBattleHistory();
+}
+
+async function analyzeFromHistory(b) {
+  if (!requireAuth('Sign in to analyze this battle.')) return;
+  try {
+    const playerDeck = typeof b.deck  === 'string' ? JSON.parse(b.deck)  : (b.deck  || []);
+    const oppDeck    = typeof b.opponent_deck === 'string' ? JSON.parse(b.opponent_deck) : (b.opponent_deck || []);
+
+    const set = (id, val) => { const el = document.getElementById(id); if (el) el.value = val; };
+
+    set('player-deck',    playerDeck.join(', '));
+    set('opp-deck',       oppDeck.join(', '));
+    set('battle-result',  b.result || 'defeat');
+
+    set('crowns-earned',  b.crowns_earned || 0);
+    set('crowns-lost',    b.crowns_lost   || 0);
+    set('trophy-change',  b.trophy_change || 0);
+    set('elixir-leaked',  b.elixir_leaked || 0);
+    set('opp-elixir-leaked', b.opp_elixir_leaked || 0);
+    set('player-king-hp', b.player_king_hp || 0);
+    set('player-princess-towers', b.player_princess_towers_remaining ?? 2);
+    set('player-tower-damage',    b.player_tower_damage_taken || 0);
+    set('opp-king-hp',    b.opp_king_hp || 0);
+    set('opp-princess-towers', b.opp_princess_towers_remaining ?? 2);
+    set('opp-tower-damage',    b.opp_tower_damage_taken || 0);
+    set('player-card-levels', JSON.stringify(
+      typeof b.player_card_levels === 'string' ? JSON.parse(b.player_card_levels) : (b.player_card_levels || {})
+    ));
+    set('opp-card-levels', JSON.stringify(
+      typeof b.opp_card_levels === 'string' ? JSON.parse(b.opp_card_levels) : (b.opp_card_levels || {})
+    ));
+
+    _playerDeckImgs = [];
+    _oppDeckImgs    = [];
+    refreshDeckPreview('player-deck', 'player-deck-preview', []);
+    refreshDeckPreview('opp-deck',    'opp-deck-preview',    []);
+
+    document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+    document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+    document.getElementById('view-battles').classList.add('active');
+    document.querySelectorAll('.nav-item').forEach(n => {
+      if (n.textContent.includes('Matchup Analyzer')) n.classList.add('active');
+    });
+
+    await previewMatchup();
+  } catch (e) {
+    console.error('analyzeFromHistory error', e);
+  }
+}
+
 // ── Init ──────────────────────────────────────────────────────────────────────
+async function init() {
+  // Check which API keys are configured
+  try {
+    const cfg = await (await fetch(`${API}/config`)).json();
+    if (!cfg.royale_api_key) {
+      showBanner('setup', 'Clash Royale API key not configured — battles cannot be fetched yet.');
+    }
+  } catch { /* backend offline handled by checkBackend */ }
+
+  if (playerTag) {
+    updateSidebar({ tag: playerTag, name: playerTag, trophies: playerTrophies });
+    document.getElementById('no-tag-prompt').style.display = 'none';
+    // Sync then load analytics + pre-populate tabs
+    await syncPlayer(playerTag);
+    loadLatestMatchup();
+  } else {
+    document.getElementById('no-tag-prompt').style.display = 'block';
+    openTagModal();
+  }
+}
+
+// ── Supabase Auth ─────────────────────────────────────────────────────────────
+const SUPABASE_URL = 'https://peikfsucsmddouyaludw.supabase.co';
+const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBlaWtmc3Vjc21kZG91eWFsdWR3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzUzNDEzMTYsImV4cCI6MjA5MDkxNzMxNn0.sKZ7nvYztpdEQOcV_xuhRSk7C_qFkmS4PvktqO44z4s';
+
+const _sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+let _authToken = null;
+
+function loginWith(provider) {
+  _sb.auth.signInWithOAuth({
+    provider,
+    options: { redirectTo: 'https://coachroyale.gg' }
+  });
+}
+
+function showAuthOverlay() {
+  document.getElementById('auth-overlay').classList.remove('hidden');
+}
+
+function hideAuthOverlay() {
+  document.getElementById('auth-overlay').classList.add('hidden');
+}
+
+function requireAuth(reason) {
+  if (_authToken) return true;
+  document.getElementById('login-prompt-reason').textContent = reason || 'Sign in to access this feature.';
+  document.getElementById('login-prompt').classList.remove('hidden');
+  return false;
+}
+
+function _updateAuthHeader(session) {
+  const area = document.getElementById('auth-header-area');
+  if (!area) return;
+  if (session) {
+    const email = session.user?.email || '';
+    const initial = (session.user?.user_metadata?.full_name || email || '?')[0].toUpperCase();
+    area.innerHTML = `
+      <div class="auth-header-user">
+        <div class="auth-header-avatar">${initial}</div>
+        <span style="max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${session.user?.user_metadata?.full_name || email}</span>
+        <span class="auth-header-signout" onclick="_sb.auth.signOut()">Sign out</span>
+      </div>`;
+  } else {
+    area.innerHTML = `
+      <button class="auth-header-btn auth-header-btn-discord" onclick="loginWith('discord')">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057c.002.022.015.043.03.056a19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994a.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z"/></svg>
+        Discord
+      </button>
+      <button class="auth-header-btn auth-header-btn-google" onclick="loginWith('google')">
+        <svg width="13" height="13" viewBox="0 0 24 24"><path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/><path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/><path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05"/><path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/></svg>
+        Google
+      </button>`;
+  }
+}
+
+// Intercept fetch to inject auth token for all API calls
+const _origFetch = window.fetch;
+window.fetch = function(url, opts = {}) {
+  if (typeof url === 'string' && url.startsWith(API) && _authToken) {
+    opts = { ...opts, headers: { ...(opts.headers || {}), 'Authorization': 'Bearer ' + _authToken } };
+  }
+  return _origFetch(url, opts);
+};
+
+// React to sign-in / sign-out events
+_sb.auth.onAuthStateChange((_event, session) => {
+  if (session) {
+    _authToken = session.access_token;
+    hideAuthOverlay();
+    document.getElementById('login-prompt').classList.add('hidden');
+    _updateAuthHeader(session);
+    fetch(`${API}/me`).catch(() => {});
+  } else {
+    _authToken = null;
+    _updateAuthHeader(null);
+    showAuthOverlay();
+  }
+});
+
+// Check existing session immediately (handles OAuth redirect callback too)
+_sb.auth.getSession().then(({ data: { session } }) => {
+  if (session) {
+    _authToken = session.access_token;
+    hideAuthOverlay();
+    _updateAuthHeader(session);
+  } else {
+    _updateAuthHeader(null);
+    showAuthOverlay();
+  }
+});
+
 checkBackend();
+init();
 </script>
 </body>
 </html>

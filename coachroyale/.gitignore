@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.env
+*.db
+__pycache__/
+.pytest_cache/
+.DS_Store
+.playwright-mcp/
+*.pyc
+.claude/
+.claude-work/
+.beads/

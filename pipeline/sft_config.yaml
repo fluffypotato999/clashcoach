@@ -1,0 +1,45 @@
+### LLaMA-Factory SFT config for DeepSeek-R1-Distill-Qwen-7B
+### Template: deepseek_r1  (preserves <think> CoT format)
+### Training method: LoRA (fits in 32GB VRAM with headroom)
+
+model_name_or_path: /data/models/DeepSeek-R1-0528-Qwen3-8B
+
+### Dataset
+dataset: clashcoach_sft
+dataset_dir: /data/training    # must contain dataset_info.json (copied by run_pipeline.sh)
+template: deepseekr1
+cutoff_len: 1024
+max_samples: 10000          # cap per dataset
+
+### Training method
+stage: sft
+do_train: true
+finetuning_type: lora
+
+### LoRA config
+lora_rank: 16
+lora_alpha: 32
+lora_dropout: 0.05
+lora_target: all            # applies LoRA to all linear layers
+
+### Training hyperparams — conservative first run
+per_device_train_batch_size: 1
+gradient_accumulation_steps: 8   # effective batch = 8
+gradient_checkpointing: true     # recompute activations to save ~60% VRAM
+learning_rate: 2.0e-4
+num_train_epochs: 3
+lr_scheduler_type: cosine
+warmup_ratio: 0.1
+fp16: true                  # ROCm supports fp16
+
+### Logging & saving
+logging_steps: 10
+save_steps: 100
+save_total_limit: 3
+output_dir: /data/models/clashcoach-r1-lora
+overwrite_output_dir: true
+
+### Misc
+seed: 42
+plot_loss: true
+report_to: none             # set to "wandb" if you add tracking later
